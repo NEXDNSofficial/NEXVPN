@@ -27,7 +27,7 @@
     <string name="home_duration">مدت اتصال</string>
     <string name="home_current_plan">وضعیت اشتراک فعلی</string>
     <string name="home_upgrade_cta">ارتقای اشتراک</string>
-    <string name="home_activate_cta">فعال‌سازی کد</string>
+    <string name="home_activate_cta">کد فعال‌سازی</string>
     <string name="home_refresh_feed">به‌روزرسانی فید</string>
     <string name="home_feed_pending_notice">فید سرورها و هسته VPN در انتظار بررسی کد Worker و دروازه‌های عملیاتی است.</string>
 
