@@ -1,0 +1,88 @@
+name: Build NEXVPN Android APK
+
+on:
+  push:
+    branches:
+      - build/android-apk
+    paths:
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract uploaded Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="nexvpn-dec-5-2026-11-40-32-pm.zip"
+          test -f "$ZIP" || { echo "::error::Expected uploaded ZIP not found: $ZIP"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/nexvpn-source"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/nexvpn-source"
+          echo "Extracted project file listing:"
+          find "$RUNNER_TEMP/nexvpn-source" -maxdepth 3 -type f | sort | head -250
+          WRAPPER="$(find "$RUNNER_TEMP/nexvpn-source" -type f -name gradlew -print -quit)"
+          if [ -z "$WRAPPER" ]; then
+            echo "::error::No Gradle wrapper (gradlew) was found in the uploaded archive. The source archive needs a Gradle wrapper or a compatible Gradle build setup."
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$WRAPPER")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          chmod +x "$WRAPPER"
+
+      - name: Run available unit tests
+        shell: bash
+        continue-on-error: true
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          ./gradlew --no-daemon :app:assembleDebug
+          mkdir -p "$RUNNER_TEMP/nexvpn-apk"
+          find . -type f -path "*/build/outputs/apk/debug/*.apk" -exec cp {} "$RUNNER_TEMP/nexvpn-apk/" \;
+          test -n "$(find "$RUNNER_TEMP/nexvpn-apk" -maxdepth 1 -name '*.apk' -print -quit)" || {
+            echo "::error::Gradle reported success but no debug APK was found."
+            exit 1
+          }
+
+      - name: Package extracted source for review
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$RUNNER_TEMP/nexvpn-source" ]; then
+            cd "$RUNNER_TEMP/nexvpn-source"
+            zip -qr "$RUNNER_TEMP/nexvpn-extracted-source.zip" .
+          fi
+
+      - name: Upload APK and source artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexvpn-android-build
+          path: |
+            ${{ runner.temp }}/nexvpn-apk/*.apk
+            ${{ runner.temp }}/nexvpn-extracted-source.zip
+          if-no-files-found: warn
+          retention-days: 7
