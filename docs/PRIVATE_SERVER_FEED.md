@@ -65,10 +65,11 @@ The API rejects manifests older than 30 minutes and filters countries according 
 
 ## v2go workflow
 
-The Actions workflow runs the built-in source list maintained by upstream v2go (at a pinned revision), then live-tests candidates. It can be started manually and also runs when its workflow definition changes on the integration branch. The resulting `working-live.txt` is a one-day review artifact only; it is not automatically published. Public aggregation does not establish that each source permits redistribution or that its operators are trustworthy. Review source provenance and permission before preparing a manifest.
+The Actions workflow runs the built-in source list maintained by upstream v2go (at a pinned revision) and live-tests candidates. It is configured to run every eight hours (`0 */8 * * *`) and can also be started manually. GitHub scheduled workflows run from the repository's default branch, so this cadence starts only after the workflow change is merged into `main` and Actions is enabled. The resulting `working-live.txt` is a one-day review artifact; it is refreshed on each successful run but is not automatically published to NEXVPN users. Public aggregation does not establish that each source permits redistribution or that its operators are trustworthy. Review source provenance and permission before preparing a manifest.
 
 ## Remaining work before a real connection
 
+- Merge the workflow change into the default branch to enable scheduled runs.
 - Create and bind the R2 bucket, apply migration 0004, and deploy the Worker.
 - Provide a source URL or file whose owner has authorized use and redistribution.
 - Review the manifest and publish it through the admin endpoint.
