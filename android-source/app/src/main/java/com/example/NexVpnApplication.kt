@@ -22,11 +22,17 @@ class AppContainer(application: Application) {
   val deviceIdentityProvider: DeviceIdentityProvider by lazy {
     AndroidKeystoreDeviceIdentityManager()
   }
+  val secureSubscriptionCodeStore: SecureSubscriptionCodeStore by lazy {
+    SecureSubscriptionCodeStore(application)
+  }
+  val workerApiClient: WorkerApiClient by lazy { WorkerApiClient(deviceIdentityProvider) }
   val serverSelectionEngine: ServerSelectionEngine by lazy { ServerSelectionEngine() }
   val serverFeedRepository: ServerFeedRepository by lazy {
     ServerFeedRepository(
       cachedServerDao = database.cachedServerDao(),
       preferencesRepository = preferencesRepository,
+      workerApiClient = workerApiClient,
+      codeStore = secureSubscriptionCodeStore,
       selectionEngine = serverSelectionEngine,
     )
   }
@@ -34,6 +40,8 @@ class AppContainer(application: Application) {
     SubscriptionRepository(
       preferencesRepository = preferencesRepository,
       deviceIdentityProvider = deviceIdentityProvider,
+      workerApiClient = workerApiClient,
+      codeStore = secureSubscriptionCodeStore,
     )
   }
   val notificationManager: NexVpnNotificationManager by lazy {
