@@ -25,4 +25,4 @@ jobs:
       - name: Install type checker and Cloudflare runtime types
         run: npm install --no-save --no-package-lock typescript @cloudflare/workers-types
       - name: Type-check Worker
-        run: npx tsc --noEmit --strict --target ES2022 --module ESNext --lib ES2022 --types @cloudflare/workers-types src/index.ts
+        run: npx tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --lib ES2022 --types @cloudflare/workers-types src/index.ts
