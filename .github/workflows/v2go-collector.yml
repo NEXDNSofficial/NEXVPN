@@ -3,7 +3,7 @@ name: NEXVPN v2go collector and Worker publisher
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/20 * * * *"
+    - cron: "0 */8 * * *"
   push:
     branches:
       - main
