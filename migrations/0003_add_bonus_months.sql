@@ -1,0 +1,1 @@
+ALTER TABLE subscriptions ADD COLUMN bonus_months INTEGER NOT NULL DEFAULT 0;
