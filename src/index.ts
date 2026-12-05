@@ -93,7 +93,7 @@ async function createChallenge(request: Request, env: Env, purpose: Purpose): Pr
   const nonce = randomHex(32);
   const now = Date.now();
   await env.DB.prepare(
-    "INSERT INTO device_challenges (id, purpose, nonce, device_public_key_hash, device_public_jwk, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO device_challenges (id, purpose, nonce, public_key_hash, public_key_jwk, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
   ).bind(id, purpose, nonce, publicKeyHash, publicKeyJson, now, now + 5 * 60 * 1000).run();
 
   const message = `NEXVPN|${purpose}|${id}|${nonce}`;
@@ -107,21 +107,21 @@ async function consumeChallenge(
   signature: string,
 ): Promise<{ keyHash: string; jwk: PublicJwk } | null> {
   const challenge = await env.DB.prepare(
-    "SELECT nonce, device_public_key_hash, device_public_jwk, expires_at, used_at FROM device_challenges WHERE id = ? AND purpose = ?"
+    "SELECT nonce, public_key_hash, public_key_jwk, expires_at, used_at FROM device_challenges WHERE id = ? AND purpose = ?"
   ).bind(challengeId, purpose).first<{
-    nonce: string; device_public_key_hash: string; device_public_jwk: string; expires_at: number; used_at: number | null;
+    nonce: string; public_key_hash: string; public_key_jwk: string; expires_at: number; used_at: number | null;
   }>();
   if (!challenge || challenge.used_at !== null || challenge.expires_at <= Date.now()) return null;
 
   let jwk: PublicJwk;
   try {
-    jwk = JSON.parse(challenge.device_public_jwk) as PublicJwk;
+    jwk = JSON.parse(challenge.public_key_jwk) as PublicJwk;
   } catch {
     return null;
   }
   const message = `NEXVPN|${purpose}|${challengeId}|${challenge.nonce}`;
   if (!(await verifyProof(jwk, message, signature))) return null;
-  return { keyHash: challenge.device_public_key_hash, jwk };
+  return { keyHash: challenge.public_key_hash, jwk };
 }
 
 async function activate(request: Request, env: Env): Promise<Response> {
@@ -224,8 +224,8 @@ async function createCodes(request: Request, env: Env): Promise<Response> {
     const code = `NEX-${randomHex(10).toUpperCase()}`;
     const codeHash = await sha256(code);
     await env.DB.prepare(
-      "INSERT INTO subscriptions (id, code_hash, plan, duration_months, created_at) VALUES (?, ?, ?, ?, ?)"
-    ).bind(randomHex(16), codeHash, plan, duration, createdAt).run();
+      "INSERT INTO subscriptions (code_hash, plan, duration_months, created_at) VALUES (?, ?, ?, ?)"
+    ).bind(codeHash, plan, duration, createdAt).run();
     codes.push(code);
   }
   return json({ ok: true, count: codes.length, codes }, 201);
