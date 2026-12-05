@@ -93,6 +93,10 @@ class VpnController(
     val subscription = preferencesRepository.subscriptionStatusFlow.first()
     sessionPlanTier = subscription.activePlan
 
+    // Always attempt a fresh authenticated feed sync before choosing a gateway. This keeps
+    // activation, device-bound authorization, and the server list in one connect flow.
+    runCatching { feedRepository.refreshFeed(force = true) }
+
     if (!tunnelDriver.isProtocolConfigured()) {
       val msg = context.getString(R.string.error_no_operational_gateway)
       _uiState.update {
