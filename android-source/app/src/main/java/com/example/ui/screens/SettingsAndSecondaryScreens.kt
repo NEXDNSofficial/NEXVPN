@@ -226,7 +226,7 @@ fun SettingsScreen(
         SettingsActionRow(
           icon = Icons.Rounded.BugReport,
           title = nexString(R.string.settings_diagnostics),
-          subtitle = "Keystore • Network • Gateway",
+          subtitle = "Network • DNS • Device security",
           testTag = "settings_diagnostics_button",
           onClick = onOpenDiagnostics,
         )
