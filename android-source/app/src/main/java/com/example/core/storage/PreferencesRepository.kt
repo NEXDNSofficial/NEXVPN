@@ -14,7 +14,6 @@ import com.example.core.model.AppSettings
 import com.example.core.model.GlassThemeStyle
 import com.example.core.model.PlanTier
 import com.example.core.model.SubscriptionStatus
-import com.example.core.model.SubscriptionVerificationStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
