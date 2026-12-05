@@ -2,6 +2,7 @@ export interface Env {
   DB: D1Database;
   ADMIN_API_TOKEN: string;
   CODE_ENCRYPTION_KEY: string;
+  FEED_BUCKET?: R2Bucket;
 }
 
 type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
@@ -355,11 +356,129 @@ async function createCodes(request: Request, env: Env): Promise<Response> {
   return json({ ok: true, count: codes.length, codes }, 201);
 }
 
+
+type FeedServer = {
+  id: string;
+  country: CountryCode;
+  protocol: "vless" | "vmess" | "trojan" | "ss" | "hy2" | "tuic";
+  config: string;
+  source: string;
+  permissionConfirmed: boolean;
+  checkedAt: number;
+  latencyMs: number;
+};
+
+async function publishFeed(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  if (!env.FEED_BUCKET) return error("اتصال فضای ذخیره‌سازی خصوصی هنوز تنظیم نشده است.", 503);
+  const body = await readJson(request);
+  if (!body || body.version !== 1 || !Array.isArray(body.servers) || body.servers.length > 500) {
+    return error("ساختار فهرست سرورها معتبر نیست.");
+  }
+  const now = Date.now();
+  const servers: FeedServer[] = [];
+  const ids = new Set<string>();
+  for (const item of body.servers) {
+    if (!item || typeof item !== "object") return error("یکی از رکوردهای سرور نامعتبر است.");
+    const x = item as Record<string, unknown>;
+    if (typeof x.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(x.id) || ids.has(x.id) ||
+        typeof x.country !== "string" || !COUNTRY_CATALOG.some(c => c.code === x.country) ||
+        !["vless", "vmess", "trojan", "ss", "hy2", "tuic"].includes(String(x.protocol)) ||
+        typeof x.config !== "string" || x.config.length > 12000 ||
+        typeof x.source !== "string" || !/^https:\/\//i.test(x.source) ||
+        x.permissionConfirmed !== true ||
+        typeof x.checkedAt !== "number" || !Number.isFinite(x.checkedAt) || x.checkedAt > now + 60000 || now - x.checkedAt > 30 * 60 * 1000 ||
+        typeof x.latencyMs !== "number" || !Number.isFinite(x.latencyMs) || x.latencyMs < 1 || x.latencyMs > 30000) {
+      return error("رکورد سرور رد شد؛ منبع مجاز، کشور، پروتکل یا زمان آزمایش معتبر نیست.");
+    }
+    const prefix: Record<string, string> = {
+      vless: "vless://", vmess: "vmess://", trojan: "trojan://",
+      ss: "ss://", hy2: "hy2://", tuic: "tuic://"
+    };
+    if (!x.config.startsWith(prefix[String(x.protocol)])) return error("پروتکل با قالب کانفیگ مطابقت ندارد.");
+    ids.add(x.id);
+    servers.push({
+      id: x.id, country: x.country as CountryCode, protocol: x.protocol as FeedServer["protocol"],
+      config: x.config, source: x.source, permissionConfirmed: true,
+      checkedAt: x.checkedAt, latencyMs: x.latencyMs
+    });
+  }
+  const manifest = { version: 1, generatedAt: now, servers };
+  const serialized = JSON.stringify(manifest);
+  if (serialized.length > 5 * 1024 * 1024) return error("حجم فهرست بیش از حد مجاز است.");
+  await env.FEED_BUCKET.put("approved-manifest.json", serialized, {
+    httpMetadata: { contentType: "application/json", cacheControl: "no-store" }
+  });
+  return json({ ok: true, count: servers.length, generatedAt: now });
+}
+
+async function feedStatus(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  if (!env.FEED_BUCKET) return error("اتصال فضای ذخیره‌سازی خصوصی هنوز تنظیم نشده است.", 503);
+  const object = await env.FEED_BUCKET.head("approved-manifest.json");
+  if (!object) return json({ ok: true, ready: false, count: 0 });
+  return json({ ok: true, ready: true, size: object.size, uploadedAt: object.uploaded.getTime() });
+}
+
+async function getAuthorizedServers(request: Request, env: Env): Promise<Response> {
+  if (!env.FEED_BUCKET) return error("فهرست سرورها هنوز آماده نیست.", 503);
+  const body = await readJson(request);
+  if (!body || typeof body.code !== "string" || typeof body.nonce !== "string" ||
+      !/^[A-Fa-f0-9]{32,64}$/.test(body.nonce) || typeof body.timestamp !== "number" ||
+      typeof body.signature !== "string") return error("درخواست دریافت سرورها ناقص است.");
+  const code = body.code.trim().toUpperCase();
+  if (!/^NEX-[A-F0-9]{20}$/.test(code)) return error("کد اشتراک نامعتبر است.", 401);
+  const now = Date.now();
+  if (Math.abs(now - body.timestamp) > 60 * 1000) return error("زمان درخواست معتبر نیست؛ ساعت دستگاه را بررسی کنید.", 401);
+  const codeHash = await sha256(code);
+  const sub = await env.DB.prepare(
+    "SELECT plan, expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
+  ).bind(codeHash).first<{
+    plan: Plan; expires_at: number | null; device_public_key_hash: string | null;
+    device_public_key_jwk: string | null; revoked_at: number | null;
+  }>();
+  if (!sub || sub.revoked_at !== null || !sub.expires_at || sub.expires_at <= now ||
+      !sub.device_public_key_hash || !sub.device_public_key_jwk) return error("اشتراک فعال و متصل به این دستگاه پیدا نشد.", 403);
+  let jwk: PublicJwk;
+  try { jwk = JSON.parse(sub.device_public_key_jwk) as PublicJwk; }
+  catch { return error("کلید دستگاه معتبر نیست.", 403); }
+  const message = `NEXVPN|servers|${code}|${body.timestamp}|${body.nonce}`;
+  if (!(await verifyProof(jwk, message, body.signature))) return error("امضای دستگاه نامعتبر است.", 401);
+  try {
+    await env.DB.prepare("DELETE FROM feed_request_nonces WHERE expires_at < ?").bind(now).run();
+    await env.DB.prepare("INSERT INTO feed_request_nonces (nonce, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(body.nonce, codeHash, now, now + 5 * 60 * 1000).run();
+  } catch {
+    return error("این درخواست قبلاً استفاده شده است.", 409);
+  }
+  const object = await env.FEED_BUCKET.get("approved-manifest.json");
+  if (!object) return error("هنوز سرور تأییدشده‌ای منتشر نشده است.", 503);
+  let manifest: { version: number; generatedAt: number; servers: FeedServer[] };
+  try { manifest = await object.json() as typeof manifest; }
+  catch { return error("فهرست سرورها قابل خواندن نیست.", 503); }
+  if (manifest.version !== 1 || !Array.isArray(manifest.servers) || now - manifest.generatedAt > 30 * 60 * 1000) {
+    return error("فهرست سرورها قدیمی است؛ منتظر به‌روزرسانی بمانید.", 503);
+  }
+  const allowed = new Set(countriesForPlan(sub.plan));
+  const servers = manifest.servers.filter(x => allowed.has(x.country) &&
+    x.permissionConfirmed === true && now - x.checkedAt <= 30 * 60 * 1000);
+  return json({ ok: true, generatedAt: manifest.generatedAt, servers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     const url = new URL(request.url);
     try {
+      if (request.method === "POST" && url.pathname === "/admin/feed/publish") {
+        return await publishFeed(request, env);
+      }
+      if (request.method === "GET" && url.pathname === "/admin/feed/status") {
+        return await feedStatus(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/api/servers") {
+        return await getAuthorizedServers(request, env);
+      }
       if (request.method === "GET" && url.pathname === "/health") {
         return json({ ok: true, service: "NEXVPN API", timestamp: Date.now() });
       }
