@@ -1,0 +1,134 @@
+<resources>
+    <string name="app_name">NEXVPN</string>
+    <string name="app_tagline">Encrypted Tunnel Architecture</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_plans">Plans</string>
+    <string name="nav_stats">Stats</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Connection States -->
+    <string name="state_disconnected">DISCONNECTED</string>
+    <string name="state_connecting">CONNECTING</string>
+    <string name="state_connected">CONNECTED</string>
+    <string name="state_reconnecting">RECONNECTING</string>
+    <string name="state_disconnecting">DISCONNECTING</string>
+    <string name="state_error">ERROR</string>
+
+    <!-- Home -->
+    <string name="home_tap_to_connect">Tap sphere to connect</string>
+    <string name="home_tap_to_disconnect">Tap to disconnect</string>
+    <string name="home_selected_server">Selected Server</string>
+    <string name="home_no_verified_server">No verified gateway available</string>
+    <string name="home_download_speed">Download</string>
+    <string name="home_upload_speed">Upload</string>
+    <string name="home_duration">Duration</string>
+    <string name="home_current_plan">Current Subscription</string>
+    <string name="home_upgrade_cta">Upgrade Plan</string>
+    <string name="home_activate_cta">Activate Code</string>
+    <string name="home_refresh_feed">Refresh Feed</string>
+    <string name="home_feed_pending_notice">Gateway feed &amp; VPN core await Worker and operational gateway verification.</string>
+
+    <!-- Plans -->
+    <string name="plans_title">Subscription Plans</string>
+    <string name="plans_subtitle">Fixed Toman tariffs • Manual card-to-card verification via Telegram</string>
+    <string name="plans_note_tier_names">Note: 3G, 4G, and 5G are product tier names, not cellular network modes.</string>
+    <string name="plans_free_name">NEX 3G FREE</string>
+    <string name="plans_free_price">Free Forever</string>
+    <string name="plans_free_speed">Max download: 850 KB/s (gateway enforced)</string>
+    <string name="plans_free_feature_1">No expiration</string>
+    <string name="plans_free_feature_2">Basic server access</string>
+    <string name="plans_premium_name">NEX 4G PREMIUM</string>
+    <string name="plans_premium_speed">Max download: 2 MB/s (gateway enforced)</string>
+    <string name="plans_ultimate_name">NEX 5G ULTIMATE</string>
+    <string name="plans_ultimate_speed">No artificial plan speed cap</string>
+    <string name="plans_ultimate_feature">Maximum speed supported by server and network</string>
+    <string name="plans_buy_telegram">Purchase via Telegram (@ALRZNSB3)</string>
+    <string name="plans_payment_note">Manual card-to-card payment only. Support verifies receipt and issues an activation code.</string>
+    <string name="plans_duration_1m">1 Month</string>
+    <string name="plans_duration_3m">3 Months</string>
+    <string name="plans_duration_6m">6 Months</string>
+    <string name="plans_duration_12m">12 Months</string>
+    <string name="plans_status_active">Active</string>
+    <string name="plans_status_expired">Expired</string>
+    <string name="plans_status_revoked">Revoked</string>
+    <string name="plans_expires_at">Server Expiration</string>
+    <string name="plans_no_expiration">No Expiration</string>
+
+    <!-- Activation -->
+    <string name="activation_title">Activation Code</string>
+    <string name="activation_subtitle">Single-device binding with Android Keystore P-256 verification</string>
+    <string name="activation_input_label">Enter Activation Code</string>
+    <string name="activation_input_hint">NEX-XXXX-XXXX-XXXX</string>
+    <string name="activation_submit">Verify &amp; Activate</string>
+    <string name="activation_device_key_ready">Hardware-backed / Keystore P-256 identity ready</string>
+    <string name="activation_device_fingerprint">Device Key Fingerprint</string>
+    <string name="activation_policy_note">Subscription duration starts on first server-verified activation. Never depends on device clock.</string>
+    <string name="activation_backend_pending">Cloudflare Worker activation endpoints are not yet connected. Provide Worker source files to enable live verification.</string>
+    <string name="activation_empty_error">Please enter a valid activation code.</string>
+
+    <!-- Statistics -->
+    <string name="stats_title">Traffic Statistics</string>
+    <string name="stats_total_download">Total Downloaded</string>
+    <string name="stats_total_upload">Total Uploaded</string>
+    <string name="stats_total_duration">Total Connected Time</string>
+    <string name="stats_session_count">Recorded Sessions</string>
+    <string name="stats_empty_hint">No verified tunnel traffic has been recorded yet.</string>
+    <string name="stats_real_only_note">Only actual OS-measured tunnel bytes and durations are shown here.</string>
+
+    <!-- History -->
+    <string name="history_title">Connection History</string>
+    <string name="history_empty">No connection sessions recorded yet.</string>
+    <string name="history_clear">Clear History</string>
+    <string name="history_server_label">Server</string>
+    <string name="history_duration_label">Duration</string>
+    <string name="history_traffic_label">Traffic</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_auto_connect">Auto-connect on startup</string>
+    <string name="settings_auto_reconnect">Auto-reconnect on network change</string>
+    <string name="settings_kill_switch">System VPN Kill Switch</string>
+    <string name="settings_kill_switch_desc">Opens Android VPN settings to enable OS-level Block connections without VPN</string>
+    <string name="settings_notifications">Connection &amp; account notifications</string>
+    <string name="settings_language">Language (Persian RTL / English)</string>
+    <string name="settings_theme">Glass Atmosphere</string>
+    <string name="settings_diagnostics">Diagnostics</string>
+    <string name="settings_support">Support (@ALRZNSB3)</string>
+    <string name="settings_privacy">Privacy Policy</string>
+    <string name="settings_terms">Terms of Service</string>
+    <string name="settings_about">About NEXVPN</string>
+    <string name="settings_subscription_info">Subscription &amp; Activation</string>
+    <string name="settings_logout">Logout &amp; Release Device</string>
+    <string name="settings_logout_desc">Releases single-device binding on server while preserving original expiration.</string>
+    <string name="settings_diagnostics_title">System &amp; Infrastructure Diagnostics</string>
+    <string name="settings_close">Close</string>
+
+    <!-- Support -->
+    <string name="support_title">Customer Support</string>
+    <string name="support_desc">For manual card-to-card payment verification, activation codes, or lost-device binding recovery, contact official Telegram support.</string>
+    <string name="support_telegram_button">Open Telegram (@ALRZNSB3)</string>
+    <string name="support_no_prefill_note">Opens Telegram directly without sending or prefilling any automated messages.</string>
+
+    <!-- Legal -->
+    <string name="privacy_title">Privacy Policy</string>
+    <string name="terms_title">Terms of Service</string>
+    <string name="legal_back">Back</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_tunnel_name">VPN Tunnel Status</string>
+    <string name="notif_channel_events_name">Account &amp; Connection Events</string>
+    <string name="notif_title_connected">NEXVPN Connected</string>
+    <string name="notif_title_disconnected">NEXVPN Disconnected</string>
+    <string name="notif_title_error">NEXVPN Connection Error</string>
+    <string name="notif_title_activation">Subscription Updated</string>
+    <string name="notif_title_expiry">Subscription Alert</string>
+
+    <!-- Errors & Permissions -->
+    <string name="error_vpn_permission_denied">Android VPN permission was denied by the user.</string>
+    <string name="error_no_operational_gateway">Cannot establish tunnel: no verified operational VPN gateway or protocol core is configured yet.</string>
+    <string name="error_network_unavailable">No active internet connection detected.</string>
+    <string name="action_grant_notification_permission">Allow Notifications</string>
+</resources>

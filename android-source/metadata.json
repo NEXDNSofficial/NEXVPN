@@ -1,0 +1,6 @@
+{
+  "name": "NEXVPN",
+  "description": "NEXVPN Android VPN client integrated with Cloudflare Workers, D1 server feed, and single-device activation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

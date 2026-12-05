@@ -1,0 +1,134 @@
+<resources>
+    <string name="app_name">NEXVPN</string>
+    <string name="app_tagline">معماری تونل رمزنگاری‌شده</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">خانه</string>
+    <string name="nav_plans">اشتراک‌ها</string>
+    <string name="nav_stats">آمار</string>
+    <string name="nav_history">تاریخچه</string>
+    <string name="nav_settings">تنظیمات</string>
+
+    <!-- Connection States -->
+    <string name="state_disconnected">قطع شده</string>
+    <string name="state_connecting">در حال اتصال</string>
+    <string name="state_connected">متصل</string>
+    <string name="state_reconnecting">اتصال مجدد</string>
+    <string name="state_disconnecting">در حال قطع</string>
+    <string name="state_error">خطا</string>
+
+    <!-- Home -->
+    <string name="home_tap_to_connect">برای اتصال گوی را لمس کنید</string>
+    <string name="home_tap_to_disconnect">برای قطع اتصال لمس کنید</string>
+    <string name="home_selected_server">سرور انتخاب‌شده</string>
+    <string name="home_no_verified_server">دروازه تاییدشده‌ای در دسترس نیست</string>
+    <string name="home_download_speed">سرعت دانلود</string>
+    <string name="home_upload_speed">سرعت آپلود</string>
+    <string name="home_duration">مدت اتصال</string>
+    <string name="home_current_plan">وضعیت اشتراک فعلی</string>
+    <string name="home_upgrade_cta">ارتقای اشتراک</string>
+    <string name="home_activate_cta">فعال‌سازی کد</string>
+    <string name="home_refresh_feed">به‌روزرسانی فید</string>
+    <string name="home_feed_pending_notice">فید سرورها و هسته VPN در انتظار بررسی کد Worker و دروازه‌های عملیاتی است.</string>
+
+    <!-- Plans -->
+    <string name="plans_title">طرح‌های اشتراک</string>
+    <string name="plans_subtitle">تعرفه‌های ثابت به تومان • پرداخت کارت‌به‌کارت از طریق تلگرام</string>
+    <string name="plans_note_tier_names">توجه: عناوین 3G، 4G و 5G نام سطوح اشتراک هستند و به معنای نوع شبکه مخابراتی نیستند.</string>
+    <string name="plans_free_name">NEX 3G FREE</string>
+    <string name="plans_free_price">رایگان همیشگی</string>
+    <string name="plans_free_speed">حداکثر سرعت دانلود: ۸۵۰ کیلوبایت بر ثانیه (اعمال‌شده در دروازه)</string>
+    <string name="plans_free_feature_1">بدون تاریخ انقضا</string>
+    <string name="plans_free_feature_2">دسترسی پایه به سرورها</string>
+    <string name="plans_premium_name">NEX 4G PREMIUM</string>
+    <string name="plans_premium_speed">حداکثر سرعت دانلود: ۲ مگابایت بر ثانیه (اعمال‌شده در دروازه)</string>
+    <string name="plans_ultimate_name">NEX 5G ULTIMATE</string>
+    <string name="plans_ultimate_speed">بدون محدودیت مصنوعی سرعت</string>
+    <string name="plans_ultimate_feature">حداکثر سرعت پشتیبانی‌شده توسط سرور و شبکه</string>
+    <string name="plans_buy_telegram">خرید از طریق تلگرام (@ALRZNSB3)</string>
+    <string name="plans_payment_note">پرداخت فقط به‌صورت کارت‌به‌کارت انجام می‌شود. پشتیبانی پس از بررسی رسید، کد فعال‌سازی صادر می‌کند.</string>
+    <string name="plans_duration_1m">۱ ماهه</string>
+    <string name="plans_duration_3m">۳ ماهه</string>
+    <string name="plans_duration_6m">۶ ماهه</string>
+    <string name="plans_duration_12m">۱۲ ماهه</string>
+    <string name="plans_status_active">فعال</string>
+    <string name="plans_status_expired">منقضی‌شده</string>
+    <string name="plans_status_revoked">لغوشده</string>
+    <string name="plans_expires_at">انقضای سرور</string>
+    <string name="plans_no_expiration">بدون انقضا</string>
+
+    <!-- Activation -->
+    <string name="activation_title">کد فعال‌سازی</string>
+    <string name="activation_subtitle">اتصال تک‌دستگاهی با کلید P-256 در Android Keystore</string>
+    <string name="activation_input_label">کد فعال‌سازی را وارد کنید</string>
+    <string name="activation_input_hint">NEX-XXXX-XXXX-XXXX</string>
+    <string name="activation_submit">بررسی و فعال‌سازی</string>
+    <string name="activation_device_key_ready">هویت سخت‌افزاری / Keystore P-256 آماده است</string>
+    <string name="activation_device_fingerprint">اثر انگشت کلید دستگاه</string>
+    <string name="activation_policy_note">مدت اشتراک از اولین فعال‌سازی تاییدشده در سرور آغاز می‌شود و به ساعت دستگاه وابسته نیست.</string>
+    <string name="activation_backend_pending">نقاط پایانی فعال‌سازی در Cloudflare Worker هنوز متصل نشده‌اند. برای فعال‌سازی زنده، فایل‌های Worker را ارسال کنید.</string>
+    <string name="activation_empty_error">لطفاً کد فعال‌سازی معتبر وارد کنید.</string>
+
+    <!-- Statistics -->
+    <string name="stats_title">آمار مصرف و ترافیک</string>
+    <string name="stats_total_download">مجموع دانلود</string>
+    <string name="stats_total_upload">مجموع آپلود</string>
+    <string name="stats_total_duration">مجموع زمان اتصال</string>
+    <string name="stats_session_count">تعداد نشست‌های ثبت‌شده</string>
+    <string name="stats_empty_hint">هنوز ترافیک تاییدشده‌ای از تونل VPN ثبت نشده است.</string>
+    <string name="stats_real_only_note">تنها آمار واقعی اندازه‌گیری‌شده توسط سیستم‌عامل در اینجا نمایش داده می‌شود.</string>
+
+    <!-- History -->
+    <string name="history_title">تاریخچه اتصالات</string>
+    <string name="history_empty">هنوز نشست اتصالی ثبت نشده است.</string>
+    <string name="history_clear">پاک کردن تاریخچه</string>
+    <string name="history_server_label">سرور</string>
+    <string name="history_duration_label">مدت</string>
+    <string name="history_traffic_label">ترافیک</string>
+
+    <!-- Settings -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_auto_connect">اتصال خودکار هنگام اجرا</string>
+    <string name="settings_auto_reconnect">اتصال مجدد هنگام تغییر شبکه</string>
+    <string name="settings_kill_switch">کیل‌سوئیچ سیستمی VPN</string>
+    <string name="settings_kill_switch_desc">تنظیمات VPN اندروید را برای مسدودسازی اتصال بدون VPN باز می‌کند</string>
+    <string name="settings_notifications">اعلان‌های اتصال و حساب کاربری</string>
+    <string name="settings_language">زبان (فارسی راست‌به‌چپ / انگلیسی)</string>
+    <string name="settings_theme">تم شیشه‌ای</string>
+    <string name="settings_diagnostics">عیب‌یابی و وضعیت زیرساخت</string>
+    <string name="settings_support">پشتیبانی (@ALRZNSB3)</string>
+    <string name="settings_privacy">حریم خصوصی</string>
+    <string name="settings_terms">شرایط استفاده</string>
+    <string name="settings_about">درباره NEXVPN</string>
+    <string name="settings_subscription_info">اطلاعات اشتراک و فعال‌سازی</string>
+    <string name="settings_logout">خروج و آزادسازی دستگاه</string>
+    <string name="settings_logout_desc">اتصال تک‌دستگاهی را در سرور آزاد می‌کند بدون آنکه تاریخ انقضای اصلی تغییر کند.</string>
+    <string name="settings_diagnostics_title">عیب‌یابی سیستم و زیرساخت</string>
+    <string name="settings_close">بستن</string>
+
+    <!-- Support -->
+    <string name="support_title">پشتیبانی کاربران</string>
+    <string name="support_desc">برای تایید پرداخت کارت‌به‌کارت، دریافت کد فعال‌سازی یا بازیابی دستگاه مفقودشده، با پشتیبانی رسمی تلگرام ارتباط بگیرید.</string>
+    <string name="support_telegram_button">باز کردن تلگرام (@ALRZNSB3)</string>
+    <string name="support_no_prefill_note">تلگرام بدون ارسال یا پرکردن خودکار هیچ پیامی باز می‌شود.</string>
+
+    <!-- Legal -->
+    <string name="privacy_title">سیاست حفظ حریم خصوصی</string>
+    <string name="terms_title">شرایط و ضوابط استفاده</string>
+    <string name="legal_back">بازگشت</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_tunnel_name">وضعیت تونل VPN</string>
+    <string name="notif_channel_events_name">رویدادهای حساب و اتصال</string>
+    <string name="notif_title_connected">NEXVPN متصل شد</string>
+    <string name="notif_title_disconnected">NEXVPN قطع شد</string>
+    <string name="notif_title_error">خطای اتصال NEXVPN</string>
+    <string name="notif_title_activation">به‌روزرسانی اشتراک</string>
+    <string name="notif_title_expiry">هشدار انقضای اشتراک</string>
+
+    <!-- Errors & Permissions -->
+    <string name="error_vpn_permission_denied">مجوز VPN اندروید توسط کاربر رد شد.</string>
+    <string name="error_no_operational_gateway">برقراری تونل ممکن نیست: هنوز دروازه عملیاتی تاییدشده یا هسته پروتکل پیکربندی نشده است.</string>
+    <string name="error_network_unavailable">اتصال اینترنت فعال یافت نشد.</string>
+    <string name="action_grant_notification_permission">اجازه نمایش اعلان</string>
+</resources>
