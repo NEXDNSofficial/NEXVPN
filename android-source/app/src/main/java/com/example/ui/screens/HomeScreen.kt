@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -95,8 +93,7 @@ fun HomeScreen(
       Modifier
         .fillMaxSize()
         .statusBarsPadding()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp, vertical = 14.dp),
+        .padding(horizontal = 16.dp, vertical = 8.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Column(
@@ -131,7 +128,7 @@ fun HomeScreen(
         }
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       // Central Purple Glass Energy Sphere
       PurpleGlassEnergySphere(
@@ -143,7 +140,7 @@ fun HomeScreen(
 
       // Error or pending infrastructure notice
       if (!runtime.errorMessage.isNullOrBlank()) {
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         LiquidGlassCard(
           glowAccent = NexError,
           modifier = Modifier.fillMaxWidth().testTag("vpn_error_banner"),
@@ -294,7 +291,7 @@ fun HomeScreen(
       }
 
       // Space for bottom glass bar
-      Spacer(modifier = Modifier.height(104.dp))
+      Spacer(modifier = Modifier.height(72.dp))
     }
   }
 }
