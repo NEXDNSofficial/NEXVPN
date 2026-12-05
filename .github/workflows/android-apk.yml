@@ -6,6 +6,7 @@ on:
       - build/android-apk
     paths:
       - ".github/workflows/android-apk.yml"
+      - "nexvpn-dec-5-2026-11-40-32-pm.zip"
   workflow_dispatch:
 
 permissions:
