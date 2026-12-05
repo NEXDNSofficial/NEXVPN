@@ -1,0 +1,62 @@
+name: NEXVPN v2go collector (manual review)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pinned v2go source
+        uses: actions/checkout@v5
+        with:
+          repository: Danialsamadi/v2go
+          ref: 4ab857113b069719d853ccabac1b545e3606f059
+          path: v2go
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: v2go/go.mod
+          cache: true
+          cache-dependency-path: v2go/go.sum
+
+      - name: Build collector
+        working-directory: v2go
+        run: go build -trimpath -ldflags="-s -w" -o aggregator .
+
+      - name: Collect and live-test configs
+        working-directory: v2go
+        env:
+          V2GO_TEST_CONCURRENCY: "80"
+          V2GO_TEST_TIMEOUT: "6"
+        run: ./aggregator
+
+      - name: Check result and write summary
+        working-directory: v2go
+        shell: bash
+        run: |
+          if [ ! -s working-live.txt ]; then
+            echo "No working configs were produced. The run is not publishable."
+            exit 1
+          fi
+          count=$(grep -cve '^[[:space:]]*$' working-live.txt || true)
+          echo "## v2go collection result" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Verified entries: $count" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Source revision: `4ab857113b069719d853ccabac1b545e3606f059`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Output is an inspection artifact only; it is not sent to NEXVPN users." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexvpn-v2go-review
+          path: v2go/working-live.txt
+          if-no-files-found: error
+          retention-days: 1
