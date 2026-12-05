@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.example.core.model.SubscriptionVerificationStatus
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.model.AppLanguage
 import com.example.core.model.AppSettings
@@ -86,7 +87,7 @@ class PreferencesRepository(private val context: Context) {
     context.nexVpnDataStore.edit { it[KEY_FEED_LAST_SYNC_MS] = epochMs }
   }
 
-  suspend fun clearDeviceSubscriptionBinding() {
+  suspend fun saveVerifiedSubscription(plan: PlanTier, activatedAt: Long, expiresAt: Long) {\n    context.nexVpnDataStore.edit { prefs ->\n      prefs[KEY_PLAN_TIER] = plan.name\n      prefs[KEY_SUBSCRIPTION_STATUS] = SubscriptionVerificationStatus.VERIFIED_ACTIVE.name\n      prefs[KEY_ACTIVATED_AT_ISO] = java.time.Instant.ofEpochMilli(activatedAt).toString()\n      prefs[KEY_EXPIRES_AT_ISO] = java.time.Instant.ofEpochMilli(expiresAt).toString()\n      prefs[KEY_DEVICE_BOUND] = true\n    }\n  }\n\n  suspend fun clearDeviceSubscriptionBinding() {
     context.nexVpnDataStore.edit {
       it[KEY_PLAN_TIER] = PlanTier.FREE_3G.name
       it[KEY_SUBSCRIPTION_STATUS] = SubscriptionVerificationStatus.FREE_TIER_DEFAULT.name
