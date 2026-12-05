@@ -9,7 +9,7 @@ on:
       - ".github/workflows/sing-box-core.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-libbox:
@@ -78,3 +78,16 @@ jobs:
             sing-box/libbox-legacy.aar
           if-no-files-found: error
           retention-days: 14
+
+      - name: Install libbox AARs into Android app
+        run: |
+          mkdir -p android-source/app/libs
+          cp sing-box/libbox.aar android-source/app/libs/libbox.aar
+          cp sing-box/libbox-legacy.aar android-source/app/libs/libbox-legacy.aar
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android-source/app/libs/libbox.aar android-source/app/libs/libbox-legacy.aar
+          if ! git diff --cached --quiet; then
+            git commit -m "Add generated sing-box Android libraries"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
