@@ -22,6 +22,8 @@ jobs:
   collect-and-publish:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      NEXVPN_FEED_PERMISSION_CONFIRMED: ${{ vars.NEXVPN_FEED_PERMISSION_CONFIRMED || secrets.NEXVPN_FEED_PERMISSION_CONFIRMED || 'false' }}
     permissions:
       contents: read
     steps:
@@ -68,15 +70,14 @@ jobs:
           echo "- Source revision: 4ab857113b069719d853ccabac1b545e3606f059" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish feed to Cloudflare Worker
-        if: ${{ vars.NEXVPN_FEED_PERMISSION_CONFIRMED == 'true' }}
+        if: ${{ env.NEXVPN_FEED_PERMISSION_CONFIRMED == 'true' }}
         env:
           NEXVPN_WORKER_URL: https://nexvpn.alirezacxs89.workers.dev
           NEXVPN_WORKER_ADMIN_TOKEN: ${{ secrets.NEXVPN_WORKER_ADMIN_TOKEN }}
-          NEXVPN_FEED_PERMISSION_CONFIRMED: ${{ vars.NEXVPN_FEED_PERMISSION_CONFIRMED }}
         run: python3 scripts/publish_v2go_feed.py --country-dir v2go/Splitted-By-Country
 
       - name: Explain why publication was skipped
-        if: ${{ vars.NEXVPN_FEED_PERMISSION_CONFIRMED != 'true' }}
+        if: ${{ env.NEXVPN_FEED_PERMISSION_CONFIRMED != 'true' }}
         run: |
           echo "Collection succeeded, but publishing was intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
           echo "Confirm redistribution rights first, then set repository variable NEXVPN_FEED_PERMISSION_CONFIRMED=true and secret NEXVPN_WORKER_ADMIN_TOKEN." >> "$GITHUB_STEP_SUMMARY"
