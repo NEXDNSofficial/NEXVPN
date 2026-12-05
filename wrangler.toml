@@ -1,0 +1,9 @@
+name = "nexvpn-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-05"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nexvpn-db"
+database_id = "7e5267d6-7dbf-4940-b5f9-bbb0bade832f"
+migrations_dir = "migrations"
