@@ -352,6 +352,11 @@ small{color:#bac2d8}.result{white-space:pre-wrap;overflow-wrap:anywhere;margin-t
 <label>مدت اشتراک</label><select id="duration"><option value="1">۱ ماه</option><option value="3">۳ ماه</option><option value="6">۶ ماه</option><option value="12">۱۲ ماه</option></select>
 <label>تعداد کد (حداکثر ۱۰۰)</label><input id="count" type="number" min="1" max="100" value="1">
 <button id="create">ساخت کد اشتراک</button><div class="result" id="result" role="status"></div>
+<hr style="border-color:#46506b;margin:28px 0">
+<h2>مدیریت اشتراک‌ها</h2>
+<label>جست‌وجوی کد</label><input id="search" placeholder="کد یا بخشی از کد">
+<button id="refresh" type="button">نمایش / تازه‌سازی اشتراک‌ها</button>
+<div id="subscriptions" class="result"></div>
 <script>
 const $=id=>document.getElementById(id);
 $("create").addEventListener("click",async()=>{
@@ -366,6 +371,51 @@ $("create").addEventListener("click",async()=>{
  }catch(e){$("result").textContent="ارتباط با سرور برقرار نشد."}
  finally{$("create").disabled=false}
 });
+
+async function loadSubscriptions(){
+ const token=$("token").value.trim();
+ if(!token){$("subscriptions").textContent="ابتدا توکن مدیر را وارد کن.";return}
+ $("subscriptions").textContent="در حال دریافت...";
+ try{
+  const res=await fetch("/admin/subscriptions?q="+encodeURIComponent($("search").value.trim()),{headers:{"Authorization":"Bearer "+token}});
+  const data=await res.json();
+  if(!data.ok) throw new Error(data.error||"خطا");
+  const box=$("subscriptions");box.textContent="";
+  if(!data.items.length){box.textContent="اشتراکی پیدا نشد.";return}
+  for(const item of data.items){
+   const card=document.createElement("section");
+   card.style.cssText="background:#11182a;border:1px solid #46506b;border-radius:12px;padding:14px;margin:12px 0";
+   const status={unused:"فعال‌نشده",active:"فعال",expired:"منقضی",revoked:"مسدود"}[item.status];
+   const remaining=item.remainingMs===null?"شروع نشده":Math.floor(item.remainingMs/86400000)+" روز و "+Math.floor(item.remainingMs%86400000/3600000)+" ساعت";
+   const code=item.code||("کد قدیمی؛ قابل بازیابی نیست • شناسه: "+item.id.slice(-10));
+   const info=document.createElement("div");
+   info.textContent=code+"\n"+item.plan+" • "+item.durationMonths+" ماه • "+status+"\nزمان باقی‌مانده: "+remaining;
+   info.style.whiteSpace="pre-wrap";info.style.overflowWrap="anywhere";
+   card.appendChild(info);
+   if(item.status!=="revoked"){
+    const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;margin-top:10px";
+    const extend=document.createElement("button");extend.textContent="تمدید";
+    extend.onclick=async()=>{
+      const months=Number(prompt("چند ماه اضافه شود؟ (۱ تا ۲۴)","1"));
+      if(!Number.isInteger(months)||months<1||months>24)return;
+      await manageSubscription("extend",item.id,{months});
+    };
+    const revoke=document.createElement("button");revoke.textContent="مسدودکردن";revoke.style.background="#a8324a";
+    revoke.onclick=async()=>{if(confirm("این اشتراک مسدود شود؟"))await manageSubscription("revoke",item.id,{})};
+    actions.append(extend,revoke);card.appendChild(actions);
+   }
+   box.appendChild(card);
+  }
+ }catch(e){$("subscriptions").textContent="خطا: "+e.message}
+}
+async function manageSubscription(action,id,extra){
+ const token=$("token").value.trim();
+ const res=await fetch("/admin/subscriptions/"+action,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({id,...extra})});
+ const data=await res.json();$("subscriptions").textContent=data.message||data.error||"";
+ if(data.ok)await loadSubscriptions();
+}
+$("refresh").addEventListener("click",loadSubscriptions);
+$("search").addEventListener("input",()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(loadSubscriptions,400)});
 </script></main></body></html>`;
         return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
       }
