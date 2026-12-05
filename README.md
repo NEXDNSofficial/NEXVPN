@@ -20,10 +20,11 @@ Cloudflare Worker API for subscription-code activation and single-device binding
 - `POST /admin/codes` (requires `Authorization: Bearer <ADMIN_API_TOKEN>`)
 
 ## Cloudflare setup
-1. Apply `migrations/0001_init.sql` to the D1 database named `nexvpn-db`.
-2. In Worker Settings > Bindings, bind the D1 database as variable `DB`.
-3. Add Worker secret `ADMIN_API_TOKEN` with a long random value. Never put this token in the Android app or GitHub.
-4. Deploy the Worker and test `GET /health`.
+1. Apply migrations `0001_init.sql`, `0004_feed_request_nonces.sql`, and `0005_d1_server_feed.sql` to `nexvpn-db` in order (skip migrations already applied).
+2. Bind the D1 database as variable `DB`.
+3. Add Worker secrets `ADMIN_API_TOKEN` and `CODE_ENCRYPTION_KEY`. Never put these secrets in the Android app or repository.
+4. No R2 bucket or R2 billing activation is required.
+5. Deploy the Worker and test `GET /health`.
 
 ## Device proof
 The Android app must create a non-exportable P-256 signing key in Android Keystore, send only its public JWK, and sign the exact `message` returned by the challenge endpoint. The private key must never leave the device. Signatures must be encoded as base64 in the API request.
