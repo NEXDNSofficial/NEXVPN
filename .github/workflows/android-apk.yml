@@ -58,8 +58,6 @@ jobs:
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Detected Gradle project: $PROJECT_DIR"
-          echo "Gradle wrapper files:"
-          find "$PROJECT_DIR/gradle/wrapper" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null || true
 
       - name: Install Android SDK platform 36.1
         shell: bash
@@ -67,13 +65,6 @@ jobs:
           set -euo pipefail
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
-
-      - name: Run available unit tests
-        shell: bash
-        continue-on-error: true
-        run: |
-          cd "$PROJECT_DIR"
-          gradle --no-daemon :app:testDebugUnitTest
 
       - name: Build debug APK
         shell: bash
@@ -87,6 +78,14 @@ jobs:
             echo "::error::Gradle reported success but no debug APK was found."
             exit 1
           }
+
+      - name: Run available unit tests
+        shell: bash
+        timeout-minutes: 10
+        continue-on-error: true
+        run: |
+          cd "$PROJECT_DIR"
+          gradle --no-daemon :app:testDebugUnitTest
 
       - name: Package extracted source for review
         if: always()
