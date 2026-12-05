@@ -1,4 +1,4 @@
-name = "nexvpn-api"
+name = "nexvpn"
 main = "src/index.ts"
 compatibility_date = "2026-12-05"
 
@@ -7,3 +7,7 @@ binding = "DB"
 database_name = "nexvpn-db"
 database_id = "7e5267d6-7dbf-4940-b5f9-bbb0bade832f"
 migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FEED_BUCKET"
+bucket_name = "nexvpn-feed"
