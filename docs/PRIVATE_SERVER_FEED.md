@@ -65,7 +65,7 @@ The API rejects manifests older than 30 minutes and filters countries according 
 
 ## v2go workflow
 
-The Actions workflow is manual and now requires a direct `raw.githubusercontent.com` URL. It runs v2go with `-input`, so it does not use the aggregator's built-in collection of unrelated public sources. The resulting file is a one-day review artifact only; it is not automatically published. Review source permission and each entry before preparing a manifest.
+The Actions workflow runs the built-in source list maintained by upstream v2go (at a pinned revision), then live-tests candidates. It can be started manually and also runs when its workflow definition changes on the integration branch. The resulting `working-live.txt` is a one-day review artifact only; it is not automatically published. Public aggregation does not establish that each source permits redistribution or that its operators are trustworthy. Review source provenance and permission before preparing a manifest.
 
 ## Remaining work before a real connection
 
