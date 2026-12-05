@@ -43,7 +43,7 @@ def main():
 
     worker_url = os.environ.get("NEXVPN_WORKER_URL", "").rstrip("/")
     token = os.environ.get("NEXVPN_WORKER_ADMIN_TOKEN", "")
-    permission_confirmed = os.environ.get("NEXVPN_FEED_PERMISSION_CONFIRMED", "").lower() == "true"
+    permission_confirmed = os.environ.get("NEXVPN_FEED_PERMISSION_CONFIRMED", "").strip().lower() == "true"
     if not worker_url.startswith("https://"):
         raise SystemExit("NEXVPN_WORKER_URL must be an HTTPS URL.")
     if not token:
