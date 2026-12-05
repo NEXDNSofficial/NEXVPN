@@ -234,7 +234,7 @@ async function listSubscriptions(request: Request, env: Env): Promise<Response> 
   const url = new URL(request.url);
   const search = (url.searchParams.get("q") || "").trim().toUpperCase();
   const rows = await env.DB.prepare(
-    "SELECT code_hash, code_ciphertext, plan, duration_months, created_at, activated_at, expires_at, revoked_at, device_public_key_hash FROM subscriptions ORDER BY created_at DESC LIMIT 500"
+    "SELECT code_hash, code_ciphertext, plan, duration_months + bonus_months AS duration_months, created_at, activated_at, expires_at, revoked_at, device_public_key_hash FROM subscriptions ORDER BY created_at DESC LIMIT 500"
   ).all<{
     code_hash: string; code_ciphertext: string | null; plan: Plan; duration_months: number;
     created_at: number; activated_at: number | null; expires_at: number | null;
@@ -282,10 +282,10 @@ async function updateSubscription(request: Request, env: Env, action: "revoke" |
   if (!Number.isInteger(months) || months < 1 || months > 24) return error("مدت تمدید باید بین ۱ تا ۲۴ ماه باشد.");
   const row = await env.DB.prepare(
     "SELECT activated_at, expires_at, revoked_at, duration_months FROM subscriptions WHERE code_hash = ?"
-  ).bind(body.id).first<{ activated_at: number | null; expires_at: number | null; revoked_at: number | null; duration_months: number }>();
+  ).bind(body.id).first<{ activated_at: number | null; expires_at: number | null; revoked_at: number | null; duration_months: number; bonus_months: number }>();
   if (!row || row.revoked_at !== null) return error("اشتراک پیدا نشد یا مسدود شده است.", 404);
   if (row.activated_at === null || row.expires_at === null) {
-    await env.DB.prepare("UPDATE subscriptions SET duration_months = duration_months + ? WHERE code_hash = ? AND activated_at IS NULL AND revoked_at IS NULL")
+    await env.DB.prepare("UPDATE subscriptions SET bonus_months = bonus_months + ? WHERE code_hash = ? AND activated_at IS NULL AND revoked_at IS NULL")
       .bind(months, body.id).run();
   } else {
     const base = Math.max(now, row.expires_at);
@@ -389,7 +389,7 @@ async function loadSubscriptions(){
    const remaining=item.remainingMs===null?"شروع نشده":Math.floor(item.remainingMs/86400000)+" روز و "+Math.floor(item.remainingMs%86400000/3600000)+" ساعت";
    const code=item.code||("کد قدیمی؛ قابل بازیابی نیست • شناسه: "+item.id.slice(-10));
    const info=document.createElement("div");
-   info.textContent=code+"\n"+item.plan+" • "+item.durationMonths+" ماه • "+status+"\nزمان باقی‌مانده: "+remaining;
+   info.textContent=code+"\\n"+item.plan+" • "+item.durationMonths+" ماه • "+status+"\\nزمان باقی‌مانده: "+remaining;
    info.style.whiteSpace="pre-wrap";info.style.overflowWrap="anywhere";
    card.appendChild(info);
    if(item.status!=="revoked"){
