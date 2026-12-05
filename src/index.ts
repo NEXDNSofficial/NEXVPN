@@ -158,7 +158,7 @@ async function activate(request: Request, env: Env): Promise<Response> {
   const codeHash = await sha256(code);
   const now = Date.now();
   const sub = await env.DB.prepare(
-    "SELECT plan, duration_months, activated_at, expires_at, device_public_key_hash, revoked_at FROM subscriptions WHERE code_hash = ?"
+    "SELECT plan, duration_months + bonus_months AS duration_months, activated_at, expires_at, device_public_key_hash, revoked_at FROM subscriptions WHERE code_hash = ?"
   ).bind(codeHash).first<{
     plan: Plan; duration_months: number; activated_at: number | null; expires_at: number | null;
     device_public_key_hash: string | null; revoked_at: number | null;
@@ -185,7 +185,7 @@ async function activate(request: Request, env: Env): Promise<Response> {
   }
 
   const fresh = await env.DB.prepare(
-    "SELECT plan, duration_months, activated_at, expires_at FROM subscriptions WHERE code_hash = ?"
+    "SELECT plan, duration_months + bonus_months AS duration_months, activated_at, expires_at FROM subscriptions WHERE code_hash = ?"
   ).bind(codeHash).first<{ plan: Plan; duration_months: number; activated_at: number; expires_at: number }>();
 
   return json({
