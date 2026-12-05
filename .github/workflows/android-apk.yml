@@ -25,8 +25,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-unset}"
+          test -x "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" || {
+            echo "::error::Android SDK command-line tools are not present on this runner."
+            exit 1
+          }
+          yes | "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
 
       - name: Extract uploaded Android project
         shell: bash
@@ -37,15 +46,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/nexvpn-source"
           unzip -q "$ZIP" -d "$RUNNER_TEMP/nexvpn-source"
           echo "Extracted project file listing:"
-          find "$RUNNER_TEMP/nexvpn-source" -maxdepth 3 -type f | sort | head -250
+          find "$RUNNER_TEMP/nexvpn-source" -maxdepth 4 -type f | sort | head -300
           WRAPPER="$(find "$RUNNER_TEMP/nexvpn-source" -type f -name gradlew -print -quit)"
           if [ -z "$WRAPPER" ]; then
-            echo "::error::No Gradle wrapper (gradlew) was found in the uploaded archive. The source archive needs a Gradle wrapper or a compatible Gradle build setup."
+            echo "::error::No Gradle wrapper (gradlew) was found in the uploaded archive."
             exit 1
           fi
           PROJECT_DIR="$(dirname "$WRAPPER")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           chmod +x "$WRAPPER"
+
+      - name: Install Android platform packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" >/dev/null
 
       - name: Run available unit tests
         shell: bash
