@@ -38,11 +38,14 @@ jobs:
           go-version: "1.26.11"
           cache-dependency-path: sing-box/go.sum
 
-      - name: Set up Android SDK and NDK
-        uses: android-actions/setup-android@v3
-
       - name: Install pinned Android NDK
-        run: sdkmanager "ndk;28.0.13004108" "platforms;android-35" "build-tools;35.0.0"
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.0.13004108" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Install gomobile toolchain
         working-directory: sing-box
