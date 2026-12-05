@@ -5,7 +5,27 @@ export interface Env {
 }
 
 type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
+type CountryCode = "FR" | "NZ" | "US" | "GB" | "IT" | "DE" | "NL" | "JP" | "CA" | "SG";
 type Purpose = "activate" | "logout";
+
+const COUNTRY_CATALOG: Array<{ code: CountryCode; name: string; flag: string }> = [
+  { code: "FR", name: "فرانسه", flag: "🇫🇷" },
+  { code: "NZ", name: "نیوزیلند", flag: "🇳🇿" },
+  { code: "US", name: "آمریکا", flag: "🇺🇸" },
+  { code: "GB", name: "انگلیس", flag: "🇬🇧" },
+  { code: "IT", name: "ایتالیا", flag: "🇮🇹" },
+  { code: "DE", name: "آلمان", flag: "🇩🇪" },
+  { code: "NL", name: "هلند", flag: "🇳🇱" },
+  { code: "JP", name: "ژاپن", flag: "🇯🇵" },
+  { code: "CA", name: "کانادا", flag: "🇨🇦" },
+  { code: "SG", name: "سنگاپور", flag: "🇸🇬" },
+];
+
+function countriesForPlan(plan: Plan | "NEX_3G_FREE"): CountryCode[] {
+  if (plan === "NEX_3G_FREE") return ["FR", "NZ"];
+  if (plan === "NEX_4G_PREMIUM") return ["FR", "NZ", "US", "GB", "IT"];
+  return ["FR", "NZ", "US", "GB", "IT", "DE", "NL", "JP", "CA", "SG"];
+}
 type PublicJwk = JsonWebKey & { kty: "EC"; crv: "P-256"; x: string; y: string };
 
 const encoder = new TextEncoder();
@@ -192,6 +212,7 @@ async function activate(request: Request, env: Env): Promise<Response> {
     ok: true,
     message: "اشتراک با موفقیت فعال شد.",
     plan: fresh?.plan,
+    allowedCountries: fresh?.plan ? countriesForPlan(fresh.plan) : [],
     durationMonths: fresh?.duration_months,
     activatedAt: fresh?.activated_at,
     expiresAt: fresh?.expires_at,
@@ -341,6 +362,17 @@ export default {
     try {
       if (request.method === "GET" && url.pathname === "/health") {
         return json({ ok: true, service: "NEXVPN API", timestamp: Date.now() });
+      }
+      if (request.method === "GET" && url.pathname === "/api/countries") {
+        return json({
+          ok: true,
+          countries: COUNTRY_CATALOG,
+          plans: {
+            NEX_3G_FREE: countriesForPlan("NEX_3G_FREE"),
+            NEX_4G_PREMIUM: countriesForPlan("NEX_4G_PREMIUM"),
+            NEX_5G_ULTIMATE: countriesForPlan("NEX_5G_ULTIMATE"),
+          },
+        });
       }
       if (request.method === "GET" && url.pathname === "/admin") {
         const html = `<!doctype html>
