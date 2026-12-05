@@ -59,6 +59,9 @@ jobs:
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Detected Gradle project: $PROJECT_DIR"
+          echo "Updating KSP 2.3.14 to 2.3.15 in extracted Gradle configuration."
+          find "$PROJECT_DIR" -type f \( -name '*.gradle.kts' -o -name '*.toml' \) -exec sed -i 's/2\.3\.14/2.3.15/g' {} +
+          grep -R -n 'com.google.devtools.ksp\|ksp' "$PROJECT_DIR" --include='*.gradle.kts' --include='*.toml' || true
 
       - name: Install Android SDK platform 36.1
         shell: bash
@@ -72,7 +75,17 @@ jobs:
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
-          gradle --no-daemon :app:assembleDebug
+          for attempt in 1 2 3; do
+            echo "Android build attempt $attempt of 3"
+            if gradle --no-daemon --refresh-dependencies :app:assembleDebug; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Android build failed after 3 attempts."
+              exit 1
+            fi
+            sleep 15
+          done
           mkdir -p "$RUNNER_TEMP/nexvpn-apk"
           find . -type f -path "*/build/outputs/apk/debug/*.apk" -exec cp {} "$RUNNER_TEMP/nexvpn-apk/" \;
           test -n "$(find "$RUNNER_TEMP/nexvpn-apk" -maxdepth 1 -name '*.apk' -print -quit)" || {
