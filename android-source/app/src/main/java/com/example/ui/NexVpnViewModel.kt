@@ -106,7 +106,11 @@ class NexVpnViewModel(
 
   fun submitActivationCode(code: String) {
     viewModelScope.launch {
-      _activationMessage.value = container.subscriptionRepository.activateCode(code)
+      val result = container.subscriptionRepository.activateCode(code)
+      _activationMessage.value = result
+      if (result is ActivationAttemptResult.Activated) {
+        container.serverFeedRepository.refreshFeed(force = true)
+      }
     }
   }
 
