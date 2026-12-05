@@ -297,7 +297,7 @@ async function updateSubscription(request: Request, env: Env, action: "revoke" |
 }
 
 async function createCodes(request: Request, env: Env): Promise<Response> {
-  if (!env.ADMIN_API_TOKEN) return error("تنظیمات مدیر انجام نشده است.", 503);
+  if (!env.ADMIN_API_TOKEN || !env.CODE_ENCRYPTION_KEY) return error("تنظیمات محرمانه مدیر کامل نیست.", 503);
   if (request.headers.get("Authorization") !== `Bearer ${env.ADMIN_API_TOKEN}`) {
     return error("دسترسی غیرمجاز است.", 401);
   }
