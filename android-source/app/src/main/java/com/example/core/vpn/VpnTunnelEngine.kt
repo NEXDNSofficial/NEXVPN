@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import com.example.core.model.ServerNode
 import com.example.core.security.DeviceIdentityProvider
+import java.net.InetAddress
 
 enum class TunnelFailureReason {
   NO_VERIFIED_GATEWAY,
@@ -32,8 +33,8 @@ interface TunnelDriver {
 }
 
 /**
- * Placeholder-free honest driver: refuses to establish or fake a VPN connection until a real
- * protocol core and verified operational gateway configuration are provided and integrated.
+ * Explicitly disabled driver. This build provides network diagnostics only and does not
+ * establish, simulate, or claim an encrypted tunnel.
  */
 class GatewayVerificationPendingDriver : TunnelDriver {
   override fun isProtocolConfigured(): Boolean = false
@@ -44,7 +45,7 @@ class GatewayVerificationPendingDriver : TunnelDriver {
   ): TunnelSessionResult {
     return TunnelSessionResult.Failure(
       reason = TunnelFailureReason.NO_VERIFIED_GATEWAY,
-      detail = "Operational VPN gateway and protocol core have not been verified yet.",
+      detail = "VPN tunneling is not enabled in this diagnostics build.",
     )
   }
 
@@ -59,9 +60,10 @@ data class SystemDiagnosticsReport(
   val keystoreP256Ready: Boolean,
   val hardwareBackedKeystore: Boolean,
   val deviceFingerprint: String,
-  val workerContractVerified: Boolean,
+  val workerDnsResolved: Boolean,
+  val workerDnsLookupMs: Long?,
   val protocolCoreVerified: Boolean,
-  val operationalGatewayCount: Int,
+  val cachedServerRecordCount: Int,
 )
 
 class SystemDiagnosticsCollector(
@@ -93,6 +95,15 @@ class SystemDiagnosticsCollector(
     val vpnPrepared = VpnService.prepare(context) == null
     val identity = deviceIdentityProvider.getOrCreateIdentity()
 
+    // A DNS lookup is a basic reachability diagnostic only; it does not authenticate the
+    // Worker API or verify any VPN gateway.
+    val lookupStartedAt = System.nanoTime()
+    val dnsResolved = runCatching {
+      InetAddress.getAllByName(WORKER_HOST).isNotEmpty()
+    }.getOrDefault(false)
+    val lookupDurationMs =
+      if (dnsResolved) ((System.nanoTime() - lookupStartedAt) / 1_000_000L) else null
+
     return SystemDiagnosticsReport(
       hasActiveInternet = hasInternet,
       activeTransport = transport,
@@ -101,9 +112,14 @@ class SystemDiagnosticsCollector(
       keystoreP256Ready = identity.isKeystoreBacked,
       hardwareBackedKeystore = identity.isHardwareBacked,
       deviceFingerprint = identity.fingerprintShort,
-      workerContractVerified = false,
+      workerDnsResolved = dnsResolved,
+      workerDnsLookupMs = lookupDurationMs,
       protocolCoreVerified = tunnelDriver.isProtocolConfigured(),
-      operationalGatewayCount = cachedServerCount,
+      cachedServerRecordCount = cachedServerCount,
     )
+  }
+
+  companion object {
+    private const val WORKER_HOST = "nexvpn.alirezacxs89.workers.dev"
   }
 }
