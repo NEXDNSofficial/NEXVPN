@@ -5,6 +5,8 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -45,6 +47,7 @@ data class CachedServerEntity(
   val successRate: Double,
   val lastHealthCheckIso: String?,
   val feedVersion: Long,
+  val rawConfig: String = "",
 ) {
   fun toDomain(): ServerNode? {
     val tier = runCatching { PlanTier.valueOf(minPlanTier) }.getOrNull() ?: return null
@@ -64,6 +67,7 @@ data class CachedServerEntity(
         successRate = successRate,
         lastHealthCheckIso = lastHealthCheckIso,
         feedVersion = feedVersion,
+        rawConfig = rawConfig,
       )
     return if (node.isValidRecord()) node else null
   }
@@ -114,7 +118,7 @@ interface CachedServerDao {
 
 @Database(
   entities = [ConnectionRecordEntity::class, CachedServerEntity::class],
-  version = 1,
+  version = 2,
   exportSchema = false,
 )
 abstract class NexVpnDatabase : RoomDatabase() {
@@ -123,6 +127,12 @@ abstract class NexVpnDatabase : RoomDatabase() {
   abstract fun cachedServerDao(): CachedServerDao
 
   companion object {
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+      override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE cached_servers ADD COLUMN rawConfig TEXT NOT NULL DEFAULT ''")
+      }
+    }
+
     @Volatile private var instance: NexVpnDatabase? = null
 
     fun getInstance(context: Context): NexVpnDatabase {
@@ -134,6 +144,7 @@ abstract class NexVpnDatabase : RoomDatabase() {
                 NexVpnDatabase::class.java,
                 "nexvpn_local.db",
               )
+              .addMigrations(MIGRATION_1_2)
               .build()
               .also { instance = it }
         }
