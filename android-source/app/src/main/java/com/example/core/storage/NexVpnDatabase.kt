@@ -3,6 +3,7 @@ package com.example.core.storage
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Insert
 import androidx.room.migration.Migration
@@ -47,7 +48,7 @@ data class CachedServerEntity(
   val successRate: Double,
   val lastHealthCheckIso: String?,
   val feedVersion: Long,
-  val rawConfig: String = "",
+  @ColumnInfo(defaultValue = "''") val rawConfig: String = "",
 ) {
   fun toDomain(): ServerNode? {
     val tier = runCatching { PlanTier.valueOf(minPlanTier) }.getOrNull() ?: return null
