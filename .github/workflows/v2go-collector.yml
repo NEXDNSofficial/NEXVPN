@@ -1,27 +1,35 @@
-name: NEXVPN v2go collector
+name: NEXVPN v2go collector and Worker publisher
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 */8 * * *"
+    - cron: "*/20 * * * *"
   push:
     branches:
-      - integration/private-feed-api
+      - main
     paths:
       - ".github/workflows/v2go-collector.yml"
+      - "scripts/publish_v2go_feed.py"
 
 permissions:
   contents: read
 
+concurrency:
+  group: nexvpn-v2go-feed
+  cancel-in-progress: false
+
 jobs:
-  collect:
+  collect-and-publish:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
       contents: read
     steps:
+      - name: Checkout NEXVPN
+        uses: actions/checkout@v4
+
       - name: Checkout pinned v2go source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
         with:
           repository: Danialsamadi/v2go
           ref: 4ab857113b069719d853ccabac1b545e3606f059
@@ -29,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v5
         with:
           go-version-file: v2go/go.mod
           cache: true
@@ -39,32 +47,46 @@ jobs:
         working-directory: v2go
         run: go build -trimpath -ldflags="-s -w" -o aggregator .
 
-      - name: Collect and live-test v2go built-in sources
+      - name: Collect and live-test configurations
         working-directory: v2go
         env:
           V2GO_TEST_CONCURRENCY: "80"
           V2GO_TEST_TIMEOUT: "6"
         run: ./aggregator -concurrency 80 -timeout 6
 
-      - name: Check result and write summary
+      - name: Validate collection output
         working-directory: v2go
         shell: bash
         run: |
           if [ ! -s working-live.txt ]; then
-            echo "No working configs were produced. The run is not publishable."
+            echo "No live-tested configs were produced."
             exit 1
           fi
           count=$(grep -cve '^[[:space:]]*$' working-live.txt || true)
-          echo "## v2go collection result" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Verified entries: $count" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Source revision: `4ab857113b069719d853ccabac1b545e3606f059`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Collected from the source list maintained by upstream v2go." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Output is a short-lived review artifact; it is not automatically published to NEXVPN users." >> "$GITHUB_STEP_SUMMARY"
+          echo "## NEXVPN V2GO collection" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Live-tested configs: $count" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Source revision: 4ab857113b069719d853ccabac1b545e3606f059" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish feed to Cloudflare Worker
+        if: ${{ vars.NEXVPN_FEED_PERMISSION_CONFIRMED == 'true' }}
+        env:
+          NEXVPN_WORKER_URL: https://nexvpn.alirezacxs89.workers.dev
+          NEXVPN_WORKER_ADMIN_TOKEN: ${{ secrets.NEXVPN_WORKER_ADMIN_TOKEN }}
+          NEXVPN_FEED_PERMISSION_CONFIRMED: ${{ vars.NEXVPN_FEED_PERMISSION_CONFIRMED }}
+        run: python3 scripts/publish_v2go_feed.py --country-dir v2go/Splitted-By-Country
+
+      - name: Explain why publication was skipped
+        if: ${{ vars.NEXVPN_FEED_PERMISSION_CONFIRMED != 'true' }}
+        run: |
+          echo "Collection succeeded, but publishing was intentionally skipped." >> "$GITHUB_STEP_SUMMARY"
+          echo "Confirm redistribution rights first, then set repository variable NEXVPN_FEED_PERMISSION_CONFIRMED=true and secret NEXVPN_WORKER_ADMIN_TOKEN." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload review artifact
         uses: actions/upload-artifact@v4
         with:
           name: nexvpn-v2go-review
-          path: v2go/working-live.txt
+          path: |
+            v2go/working-live.txt
+            v2go/Splitted-By-Country/*.txt
           if-no-files-found: error
           retention-days: 1
