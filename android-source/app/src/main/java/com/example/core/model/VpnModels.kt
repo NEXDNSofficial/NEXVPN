@@ -32,6 +32,7 @@ data class ServerNode(
   val successRate: Double,
   val lastHealthCheckIso: String?,
   val feedVersion: Long,
+  val rawConfig: String = "",
 ) {
   fun isValidRecord(): Boolean {
     return id.isNotBlank() &&
