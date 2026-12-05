@@ -2,7 +2,6 @@ export interface Env {
   DB: D1Database;
   ADMIN_API_TOKEN: string;
   CODE_ENCRYPTION_KEY: string;
-  FEED_BUCKET?: R2Bucket;
 }
 
 type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
@@ -370,7 +369,6 @@ type FeedServer = {
 
 async function publishFeed(request: Request, env: Env): Promise<Response> {
   if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
-  if (!env.FEED_BUCKET) return error("اتصال فضای ذخیره‌سازی خصوصی هنوز تنظیم نشده است.", 503);
   const body = await readJson(request);
   if (!body || body.version !== 1 || !Array.isArray(body.servers) || body.servers.length > 500) {
     return error("ساختار فهرست سرورها معتبر نیست.");
@@ -403,25 +401,33 @@ async function publishFeed(request: Request, env: Env): Promise<Response> {
       checkedAt: x.checkedAt, latencyMs: x.latencyMs
     });
   }
-  const manifest = { version: 1, generatedAt: now, servers };
-  const serialized = JSON.stringify(manifest);
-  if (serialized.length > 5 * 1024 * 1024) return error("حجم فهرست بیش از حد مجاز است.");
-  await env.FEED_BUCKET.put("approved-manifest.json", serialized, {
-    httpMetadata: { contentType: "application/json", cacheControl: "no-store" }
-  });
+
+  // D1 stores each server as a separate row, avoiding an external object-storage dependency.
+  const statements: D1PreparedStatement[] = [
+    env.DB.prepare("DELETE FROM feed_servers")
+  ];
+  for (const server of servers) {
+    statements.push(env.DB.prepare(
+      "INSERT INTO feed_servers (id, country, protocol, config, source, permission_confirmed, checked_at, latency_ms) VALUES (?, ?, ?, ?, ?, 1, ?, ?)"
+    ).bind(server.id, server.country, server.protocol, server.config, server.source, server.checkedAt, server.latencyMs));
+  }
+  statements.push(env.DB.prepare(
+    "INSERT INTO feed_metadata (id, generated_at, server_count) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET generated_at = excluded.generated_at, server_count = excluded.server_count"
+  ).bind(now, servers.length));
+  await env.DB.batch(statements);
   return json({ ok: true, count: servers.length, generatedAt: now });
 }
 
 async function feedStatus(request: Request, env: Env): Promise<Response> {
   if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
-  if (!env.FEED_BUCKET) return error("اتصال فضای ذخیره‌سازی خصوصی هنوز تنظیم نشده است.", 503);
-  const object = await env.FEED_BUCKET.head("approved-manifest.json");
-  if (!object) return json({ ok: true, ready: false, count: 0 });
-  return json({ ok: true, ready: true, size: object.size, uploadedAt: object.uploaded.getTime() });
+  const row = await env.DB.prepare(
+    "SELECT generated_at, server_count FROM feed_metadata WHERE id = 1"
+  ).first<{ generated_at: number; server_count: number }>();
+  if (!row) return json({ ok: true, ready: false, count: 0 });
+  return json({ ok: true, ready: true, count: row.server_count, generatedAt: row.generated_at });
 }
 
 async function getAuthorizedServers(request: Request, env: Env): Promise<Response> {
-  if (!env.FEED_BUCKET) return error("فهرست سرورها هنوز آماده نیست.", 503);
   const body = await readJson(request);
   if (!body || typeof body.code !== "string" || typeof body.nonce !== "string" ||
       !/^[A-Fa-f0-9]{32,64}$/.test(body.nonce) || typeof body.timestamp !== "number" ||
@@ -451,18 +457,29 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
   } catch {
     return error("این درخواست قبلاً استفاده شده است.", 409);
   }
-  const object = await env.FEED_BUCKET.get("approved-manifest.json");
-  if (!object) return error("هنوز سرور تأییدشده‌ای منتشر نشده است.", 503);
-  let manifest: { version: number; generatedAt: number; servers: FeedServer[] };
-  try { manifest = await object.json() as typeof manifest; }
-  catch { return error("فهرست سرورها قابل خواندن نیست.", 503); }
-  if (manifest.version !== 1 || !Array.isArray(manifest.servers) || now - manifest.generatedAt > 30 * 60 * 1000) {
+
+  const meta = await env.DB.prepare(
+    "SELECT generated_at, server_count FROM feed_metadata WHERE id = 1"
+  ).first<{ generated_at: number; server_count: number }>();
+  if (!meta) return error("هنوز سرور تأییدشده‌ای منتشر نشده است.", 503);
+  if (now - meta.generated_at > 30 * 60 * 1000) {
     return error("فهرست سرورها قدیمی است؛ منتظر به‌روزرسانی بمانید.", 503);
   }
   const allowed = new Set(countriesForPlan(sub.plan));
-  const servers = manifest.servers.filter(x => allowed.has(x.country) &&
-    x.permissionConfirmed === true && now - x.checkedAt <= 30 * 60 * 1000);
-  return json({ ok: true, generatedAt: manifest.generatedAt, servers });
+  const result = await env.DB.prepare(
+    "SELECT id, country, protocol, config, source, permission_confirmed, checked_at, latency_ms FROM feed_servers WHERE permission_confirmed = 1 AND checked_at >= ? ORDER BY latency_ms ASC LIMIT 500"
+  ).bind(now - 30 * 60 * 1000).all<{
+    id: string; country: CountryCode; protocol: FeedServer["protocol"]; config: string;
+    source: string; permission_confirmed: number; checked_at: number; latency_ms: number;
+  }>();
+  const servers: FeedServer[] = (result.results || [])
+    .filter(x => allowed.has(x.country))
+    .map(x => ({
+      id: x.id, country: x.country, protocol: x.protocol, config: x.config,
+      source: x.source, permissionConfirmed: x.permission_confirmed === 1,
+      checkedAt: x.checked_at, latencyMs: x.latency_ms
+    }));
+  return json({ ok: true, generatedAt: meta.generated_at, servers });
 }
 
 export default {
