@@ -1,0 +1,46 @@
+name: Extract Android source for integration review
+
+on:
+  push:
+    branches:
+      - fix/android-source-extract
+    paths:
+      - ".github/workflows/extract-android-source.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source archive
+        uses: actions/checkout@v4
+        with:
+          ref: fix/android-source-extract
+          persist-credentials: true
+
+      - name: Extract Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "nexvpn-dec-5-2026-11-40-32-pm.zip"
+          mkdir -p android-source
+          unzip -q "nexvpn-dec-5-2026-11-40-32-pm.zip" -d android-source
+          test -s android-source/app/src/main/java/com/example/core/vpn/VpnTunnelEngine.kt
+          test -s android-source/app/src/main/java/com/example/core/vpn/NexVpnService.kt
+          find android-source -type f | sort
+
+      - name: Commit extracted source for code review
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android-source
+          if git diff --cached --quiet; then
+            echo "No extracted source changes."
+            exit 0
+          fi
+          git commit -m "Extract Android app source for VPN integration review"
+          git push origin HEAD:fix/android-source-extract
