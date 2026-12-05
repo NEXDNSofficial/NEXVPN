@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database;
   ADMIN_API_TOKEN: string;
+  CODE_ENCRYPTION_KEY: string;
 }
 
 type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
@@ -35,6 +36,26 @@ function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
+}
+
+async function encryptCode(code: string, secret: string): Promise<string> {
+  const keyBytes = await crypto.subtle.digest("SHA-256", encoder.encode(secret));
+  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoder.encode(code));
+  return toBase64(new Uint8Array([...iv, ...new Uint8Array(encrypted)]));
+}
+
+async function decryptCode(value: string, secret: string): Promise<string | null> {
+  try {
+    const raw = Uint8Array.from(atob(value), c => c.charCodeAt(0));
+    const iv = raw.slice(0, 12);
+    const ciphertext = raw.slice(12);
+    const keyBytes = await crypto.subtle.digest("SHA-256", encoder.encode(secret));
+    const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["decrypt"]);
+    const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+    return new TextDecoder().decode(clear);
+  } catch { return null; }
 }
 
 async function sha256(value: string): Promise<string> {
@@ -203,6 +224,78 @@ async function logout(request: Request, env: Env): Promise<Response> {
   return json({ ok: true, message: "از این دستگاه خارج شدید. اکنون می‌توانید روی دستگاه دیگری وارد شوید." });
 }
 
+
+function isAdmin(request: Request, env: Env): boolean {
+  return !!env.ADMIN_API_TOKEN && request.headers.get("Authorization") === `Bearer ${env.ADMIN_API_TOKEN}`;
+}
+
+async function listSubscriptions(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  const url = new URL(request.url);
+  const search = (url.searchParams.get("q") || "").trim().toUpperCase();
+  const rows = await env.DB.prepare(
+    "SELECT code_hash, code_ciphertext, plan, duration_months, created_at, activated_at, expires_at, revoked_at, device_public_key_hash FROM subscriptions ORDER BY created_at DESC LIMIT 500"
+  ).all<{
+    code_hash: string; code_ciphertext: string | null; plan: Plan; duration_months: number;
+    created_at: number; activated_at: number | null; expires_at: number | null;
+    revoked_at: number | null; device_public_key_hash: string | null;
+  }>();
+  const now = Date.now();
+  const items = [];
+  for (const row of rows.results || []) {
+    const code = row.code_ciphertext && env.CODE_ENCRYPTION_KEY
+      ? await decryptCode(row.code_ciphertext, env.CODE_ENCRYPTION_KEY) : null;
+    if (search && !(code || "").includes(search) && !row.code_hash.includes(search.toLowerCase())) continue;
+    const status = row.revoked_at !== null ? "revoked"
+      : row.activated_at === null ? "unused"
+      : (row.expires_at || 0) <= now ? "expired" : "active";
+    items.push({
+      id: row.code_hash,
+      code: code || null,
+      legacy: !code,
+      plan: row.plan,
+      durationMonths: row.duration_months,
+      createdAt: row.created_at,
+      activatedAt: row.activated_at,
+      expiresAt: row.expires_at,
+      remainingMs: row.expires_at === null ? null : Math.max(0, row.expires_at - now),
+      status,
+      deviceBound: !!row.device_public_key_hash
+    });
+  }
+  return json({ ok: true, items });
+}
+
+async function updateSubscription(request: Request, env: Env, action: "revoke" | "extend"): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  const body = await readJson(request);
+  if (!body || typeof body.id !== "string" || !/^[a-f0-9]{64}$/.test(body.id)) return error("شناسه اشتراک نامعتبر است.");
+  const now = Date.now();
+  if (action === "revoke") {
+    const result = await env.DB.prepare(
+      "UPDATE subscriptions SET revoked_at = ?, device_public_key_hash = NULL, device_public_key_jwk = NULL WHERE code_hash = ? AND revoked_at IS NULL"
+    ).bind(now, body.id).run();
+    if ((result.meta.changes ?? 0) !== 1) return error("اشتراک پیدا نشد یا قبلاً مسدود شده است.", 404);
+    return json({ ok: true, message: "اشتراک مسدود شد." });
+  }
+  const months = Number(body.months);
+  if (!Number.isInteger(months) || months < 1 || months > 24) return error("مدت تمدید باید بین ۱ تا ۲۴ ماه باشد.");
+  const row = await env.DB.prepare(
+    "SELECT activated_at, expires_at, revoked_at, duration_months FROM subscriptions WHERE code_hash = ?"
+  ).bind(body.id).first<{ activated_at: number | null; expires_at: number | null; revoked_at: number | null; duration_months: number }>();
+  if (!row || row.revoked_at !== null) return error("اشتراک پیدا نشد یا مسدود شده است.", 404);
+  if (row.activated_at === null || row.expires_at === null) {
+    await env.DB.prepare("UPDATE subscriptions SET duration_months = duration_months + ? WHERE code_hash = ? AND activated_at IS NULL AND revoked_at IS NULL")
+      .bind(months, body.id).run();
+  } else {
+    const base = Math.max(now, row.expires_at);
+    const nextExpiry = addCalendarMonths(base, months);
+    await env.DB.prepare("UPDATE subscriptions SET expires_at = ? WHERE code_hash = ? AND revoked_at IS NULL")
+      .bind(nextExpiry, body.id).run();
+  }
+  return json({ ok: true, message: "مدت اشتراک تمدید شد." });
+}
+
 async function createCodes(request: Request, env: Env): Promise<Response> {
   if (!env.ADMIN_API_TOKEN) return error("تنظیمات مدیر انجام نشده است.", 503);
   if (request.headers.get("Authorization") !== `Bearer ${env.ADMIN_API_TOKEN}`) {
@@ -223,9 +316,10 @@ async function createCodes(request: Request, env: Env): Promise<Response> {
   for (let i = 0; i < count; i++) {
     const code = `NEX-${randomHex(10).toUpperCase()}`;
     const codeHash = await sha256(code);
+    const encryptedCode = await encryptCode(code, env.CODE_ENCRYPTION_KEY);
     await env.DB.prepare(
-      "INSERT INTO subscriptions (code_hash, plan, duration_months, created_at) VALUES (?, ?, ?, ?)"
-    ).bind(codeHash, plan, duration, createdAt).run();
+      "INSERT INTO subscriptions (code_hash, plan, duration_months, created_at, code_ciphertext) VALUES (?, ?, ?, ?, ?)"
+    ).bind(codeHash, plan, duration, createdAt, encryptedCode).run();
     codes.push(code);
   }
   return json({ ok: true, count: codes.length, codes }, 201);
@@ -286,6 +380,15 @@ $("create").addEventListener("click",async()=>{
       }
       if (request.method === "POST" && url.pathname === "/api/logout") {
         return await logout(request, env);
+      }
+      if (request.method === "GET" && url.pathname === "/admin/subscriptions") {
+        return await listSubscriptions(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/admin/subscriptions/revoke") {
+        return await updateSubscription(request, env, "revoke");
+      }
+      if (request.method === "POST" && url.pathname === "/admin/subscriptions/extend") {
+        return await updateSubscription(request, env, "extend");
       }
       if (request.method === "POST" && url.pathname === "/admin/codes") {
         return await createCodes(request, env);
