@@ -93,7 +93,11 @@ def main():
     request = urllib.request.Request(
         worker_url + "/admin/feed/publish",
         data=payload,
-        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+        headers={
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json",
+            "User-Agent": "NEXVPN-FeedPublisher/1.0 (+https://github.com/NEXDNSofficial/NEXVPN)",
+        },
         method="POST",
     )
     try:
@@ -107,7 +111,10 @@ def main():
     print(f"Published {len(servers)} verified configs to NEXVPN Worker.")
     status_request = urllib.request.Request(
         worker_url + "/admin/feed/status",
-        headers={"Authorization": "Bearer " + token},
+        headers={
+            "Authorization": "Bearer " + token,
+            "User-Agent": "NEXVPN-FeedPublisher/1.0 (+https://github.com/NEXDNSofficial/NEXVPN)",
+        },
     )
     with urllib.request.urlopen(status_request, timeout=20) as response:
         status = json.loads(response.read().decode())
