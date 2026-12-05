@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -320,7 +321,7 @@ fun PurpleGlassEnergySphere(
       contentAlignment = Alignment.Center,
       modifier =
         Modifier
-          .size(216.dp)
+          .size(176.dp)
           .minimumInteractiveComponentSize()
           .testTag("connect_sphere_button")
           .clip(CircleShape)
@@ -347,51 +348,51 @@ fun PurpleGlassEnergySphere(
           center = c,
         )
 
-        // Orbital ring 1
-        drawCircle(
-          color = accentColor.copy(alpha = 0.32f),
-          radius = baseR * 1.25f,
-          center = c,
-          style = Stroke(width = 2.dp.toPx()),
-        )
-
-        // Orbiting energy node
-        val rad = Math.toRadians(orbitAngle.toDouble())
-        val orbPos =
-          Offset(
-            x = c.x + (baseR * 1.25f * cos(rad)).toFloat(),
-            y = c.y + (baseR * 1.25f * sin(rad)).toFloat(),
+        // Saturn-like orbital rings, slowly rotating around the planet.
+        rotate(degrees = orbitAngle, pivot = c) {
+          drawOval(
+            color = accentColor.copy(alpha = 0.78f),
+            topLeft = Offset(c.x - baseR * 1.72f, c.y - baseR * 0.58f),
+            size = androidx.compose.ui.geometry.Size(baseR * 3.44f, baseR * 1.16f),
+            style = Stroke(width = 3.dp.toPx()),
           )
-        drawCircle(color = NexViolet, radius = 5.dp.toPx(), center = orbPos)
+          drawOval(
+            color = NexWhite.copy(alpha = 0.30f),
+            topLeft = Offset(c.x - baseR * 1.90f, c.y - baseR * 0.68f),
+            size = androidx.compose.ui.geometry.Size(baseR * 3.80f, baseR * 1.36f),
+            style = Stroke(width = 1.dp.toPx()),
+          )
+        }
 
-        // Inner glass sphere body
+        // Saturn planet body with a luminous atmospheric gradient.
         drawCircle(
-          brush =
-            Brush.radialGradient(
-              colors =
-                listOf(
-                  NexWhite.copy(alpha = 0.35f),
-                  accentColor.copy(alpha = 0.65f),
-                  NexElectricPurple.copy(alpha = 0.85f),
-                  NexBackground,
-                ),
-              center = Offset(c.x - baseR * 0.28f, c.y - baseR * 0.28f),
-              radius = baseR * 1.45f,
+          brush = Brush.radialGradient(
+            colors = listOf(
+              NexWhite.copy(alpha = 0.62f),
+              accentColor.copy(alpha = 0.92f),
+              NexElectricPurple.copy(alpha = 0.92f),
+              NexBackground,
             ),
+            center = Offset(c.x - baseR * 0.30f, c.y - baseR * 0.32f),
+            radius = baseR * 1.50f,
+          ),
           radius = baseR,
           center = c,
         )
-
-        // Specular glass rim
         drawCircle(
-          brush =
-            Brush.linearGradient(
-              colors = listOf(NexWhite.copy(alpha = 0.65f), accentColor.copy(alpha = 0.25f)),
-            ),
+          color = NexWhite.copy(alpha = 0.48f),
           radius = baseR,
           center = c,
           style = Stroke(width = 1.8.dp.toPx()),
         )
+
+        // A small satellite travels along the rotating ring.
+        val rad = Math.toRadians(orbitAngle.toDouble())
+        val satellite = Offset(
+          x = c.x + (baseR * 1.78f * cos(rad)).toFloat(),
+          y = c.y + (baseR * 0.60f * sin(rad)).toFloat(),
+        )
+        drawCircle(color = accentColor, radius = 4.dp.toPx(), center = satellite)
       }
 
       Column(horizontalAlignment = Alignment.CenterHorizontally) {
