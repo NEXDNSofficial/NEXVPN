@@ -340,6 +340,10 @@ fun ActivationCodeScreen(
               NexError to "Android Keystore P-256 identity unavailable on this environment."
             is ActivationAttemptResult.BackendVerificationRequired ->
               NexWarning to nexString(R.string.activation_backend_pending)
+            is ActivationAttemptResult.Activated ->
+              NexSuccess to "اشتراک با موفقیت فعال شد: " + activationResult.plan.displayName
+            is ActivationAttemptResult.Failed ->
+              NexError to activationResult.message
           }
         LiquidGlassCard(
           glowAccent = accent,
