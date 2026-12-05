@@ -239,6 +239,42 @@ export default {
       if (request.method === "GET" && url.pathname === "/health") {
         return json({ ok: true, service: "NEXVPN API", timestamp: Date.now() });
       }
+      if (request.method === "GET" && url.pathname === "/admin") {
+        const html = `<!doctype html>
+<html lang="fa" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXVPN Admin</title>
+<style>
+body{font-family:system-ui;background:#101322;color:#f4f5fb;margin:0;padding:24px}
+main{max-width:520px;margin:32px auto;background:#1a2033;padding:24px;border-radius:18px}
+h1{font-size:23px;margin-top:0}label{display:block;margin:16px 0 6px}
+input,select,button{box-sizing:border-box;width:100%;padding:12px;border-radius:10px;border:1px solid #46506b;background:#11182a;color:white;font:inherit}
+button{margin-top:20px;background:#7657ed;border:0;font-weight:700;cursor:pointer}
+small{color:#bac2d8}.result{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:16px}
+</style></head>
+<body><main><h1>پنل ساخت کد NEXVPN</h1>
+<p><small>کدهای اشتراک را برای صدور دستی تولید کن. توکن فقط در همین صفحه و تا زمان بستن آن در حافظه می‌ماند.</small></p>
+<label>توکن مدیر (ADMIN_API_TOKEN)</label><input id="token" type="password" autocomplete="off" placeholder="توکن محرمانه را وارد کن">
+<label>پلن</label><select id="plan"><option value="NEX_4G_PREMIUM">NEX 4G Premium</option><option value="NEX_5G_ULTIMATE">NEX 5G Ultimate</option></select>
+<label>مدت اشتراک</label><select id="duration"><option value="1">۱ ماه</option><option value="3">۳ ماه</option><option value="6">۶ ماه</option><option value="12">۱۲ ماه</option></select>
+<label>تعداد کد (حداکثر ۱۰۰)</label><input id="count" type="number" min="1" max="100" value="1">
+<button id="create">ساخت کد اشتراک</button><div class="result" id="result" role="status"></div>
+<script>
+const $=id=>document.getElementById(id);
+$("create").addEventListener("click",async()=>{
+ const token=$("token").value.trim(), count=Number($("count").value);
+ if(!token){$("result").textContent="توکن مدیر را وارد کن.";return}
+ if(!Number.isInteger(count)||count<1||count>100){$("result").textContent="تعداد باید بین ۱ تا ۱۰۰ باشد.";return}
+ $("create").disabled=true;$("result").textContent="در حال ساخت...";
+ try{
+  const res=await fetch("/admin/codes",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({plan:$("plan").value,durationMonths:Number($("duration").value),count})});
+  const data=await res.json();
+  $("result").textContent=data.ok ? "کدهای ساخته‌شده (فقط همین بار نمایش داده می‌شوند):\\n"+data.codes.join("\\n") : "خطا: "+(data.error||res.status);
+ }catch(e){$("result").textContent="ارتباط با سرور برقرار نشد."}
+ finally{$("create").disabled=false}
+});
+</script></main></body></html>`;
+        return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      }
       if (request.method === "POST" && url.pathname === "/api/challenge/activate") {
         return await createChallenge(request, env, "activate");
       }
