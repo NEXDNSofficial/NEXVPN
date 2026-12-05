@@ -339,8 +339,9 @@ fun SettingsScreen(
       when (logoutMessage) {
         is LogoutAttemptResult.BackendReleaseRequired ->
           "Server-side device release requires the verified Cloudflare Worker logout endpoint."
+        is LogoutAttemptResult.Failed -> logoutMessage.message
         LogoutAttemptResult.ClearedLocally ->
-          "Local session metadata cleared."
+          "از این دستگاه خارج شدید."
       }
     AlertDialog(
       onDismissRequest = onDismissLogoutFeedback,
