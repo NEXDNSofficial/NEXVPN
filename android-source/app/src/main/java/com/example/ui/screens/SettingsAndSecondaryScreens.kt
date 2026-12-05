@@ -312,9 +312,10 @@ fun SettingsScreen(
               "Keystore P-256 Ready: ${diagnosticsReport.keystoreP256Ready}\n" +
               "Hardware-Backed Key: ${diagnosticsReport.hardwareBackedKeystore}\n" +
               "Device Key Fingerprint: ${diagnosticsReport.deviceFingerprint}\n" +
-              "Worker Contract Verified: ${diagnosticsReport.workerContractVerified}\n" +
-              "Protocol Core Verified: ${diagnosticsReport.protocolCoreVerified}\n" +
-              "Cached Gateways: ${diagnosticsReport.operationalGatewayCount}",
+              "Worker DNS Resolved: ${diagnosticsReport.workerDnsResolved}\n" +
+              "Worker DNS Lookup: ${diagnosticsReport.workerDnsLookupMs?.let { "${it} ms" } ?: "Failed / unavailable"}\n" +
+              "VPN Protocol Core Enabled: ${diagnosticsReport.protocolCoreVerified}\n" +
+              "Cached Server Records (not verified gateways): ${diagnosticsReport.cachedServerRecordCount}",
         )
       },
       confirmButton = {
