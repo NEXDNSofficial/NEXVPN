@@ -5,6 +5,8 @@ import com.example.core.feed.ServerFeedRepository
 import com.example.core.feed.ServerSelectionEngine
 import com.example.core.security.AndroidKeystoreDeviceIdentityManager
 import com.example.core.security.DeviceIdentityProvider
+import com.example.core.security.SecureSubscriptionCodeStore
+import com.example.core.network.WorkerApiClient
 import com.example.core.storage.NexVpnDatabase
 import com.example.core.storage.PreferencesRepository
 import com.example.core.subscription.SubscriptionRepository
