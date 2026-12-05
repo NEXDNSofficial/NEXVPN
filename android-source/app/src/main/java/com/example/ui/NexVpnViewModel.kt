@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -154,8 +156,13 @@ class NexVpnViewModel(
   }
 
   fun runDiagnostics() {
-    _diagnosticsReport.value =
-      container.diagnosticsCollector.collect(cachedServerCount = uiState.value.cachedServers.size)
+    viewModelScope.launch {
+      val cachedCount = uiState.value.cachedServers.size
+      _diagnosticsReport.value =
+        withContext(Dispatchers.IO) {
+          container.diagnosticsCollector.collect(cachedServerCount = cachedCount)
+        }
+    }
   }
 
   fun dismissDiagnostics() {
