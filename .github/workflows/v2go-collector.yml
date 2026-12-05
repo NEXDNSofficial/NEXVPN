@@ -1,12 +1,12 @@
-name: NEXVPN v2go collector (authorized source only)
+name: NEXVPN v2go collector
 
 on:
   workflow_dispatch:
-    inputs:
-      source_url:
-        description: "Authorized raw.githubusercontent.com subscription URL (confirm redistribution permission first)"
-        required: true
-        type: string
+  push:
+    branches:
+      - integration/private-feed-api
+    paths:
+      - ".github/workflows/v2go-collector.yml"
 
 permissions:
   contents: read
@@ -26,21 +26,6 @@ jobs:
           path: v2go
           persist-credentials: false
 
-      - name: Download the operator-approved source
-        env:
-          SOURCE_URL: ${{ inputs.source_url }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! "$SOURCE_URL" =~ ^https://raw\.githubusercontent\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+$ ]]; then
-            echo "Only a direct HTTPS raw.githubusercontent.com file URL is accepted."
-            exit 1
-          fi
-          curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
-            "$SOURCE_URL" -o v2go/authorized-source.txt
-          test -s v2go/authorized-source.txt
-          echo "Source URL host validated. Permission remains the operator's responsibility."
-
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
@@ -52,12 +37,12 @@ jobs:
         working-directory: v2go
         run: go build -trimpath -ldflags="-s -w" -o aggregator .
 
-      - name: Test only the supplied source
+      - name: Collect and live-test v2go built-in sources
         working-directory: v2go
         env:
           V2GO_TEST_CONCURRENCY: "80"
           V2GO_TEST_TIMEOUT: "6"
-        run: ./aggregator -input authorized-source.txt
+        run: ./aggregator -concurrency 80 -timeout 6
 
       - name: Check result and write summary
         working-directory: v2go
@@ -70,8 +55,9 @@ jobs:
           count=$(grep -cve '^[[:space:]]*$' working-live.txt || true)
           echo "## v2go collection result" >> "$GITHUB_STEP_SUMMARY"
           echo "- Verified entries: $count" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Only the manually supplied source URL was used." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Output is an inspection artifact only; it is not sent to NEXVPN users." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Source revision: `4ab857113b069719d853ccabac1b545e3606f059`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Collected from the source list maintained by upstream v2go." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Output is a short-lived review artifact; it is not automatically published to NEXVPN users." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload review artifact
         uses: actions/upload-artifact@v4
