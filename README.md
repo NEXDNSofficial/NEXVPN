@@ -12,6 +12,7 @@ Cloudflare Worker API for subscription-code activation and single-device binding
 
 ## Endpoints
 - `GET /health`
+- `GET /api/countries` (country catalog and country access by plan)
 - `POST /api/challenge/activate`
 - `POST /api/activate`
 - `POST /api/challenge/logout`
@@ -26,6 +27,15 @@ Cloudflare Worker API for subscription-code activation and single-device binding
 
 ## Device proof
 The Android app must create a non-exportable P-256 signing key in Android Keystore, send only its public JWK, and sign the exact `message` returned by the challenge endpoint. The private key must never leave the device. Signatures must be encoded as base64 in the API request.
+
+## Country access by subscription
+
+The API exposes a fixed country catalog:
+- NEX 3G Free: France, New Zealand
+- NEX 4G Premium: France, New Zealand, United States, United Kingdom, Italy
+- NEX 5G Ultimate: all 4G countries plus Germany, Netherlands, Japan, Canada, Singapore
+
+The catalog is returned by `GET /api/countries`. A successful paid activation also returns `allowedCountries` for the activated plan. Country availability in the app must still be backed by real, healthy VPN gateways in those countries. This catalog alone does not create gateways or securely authorize tunnel traffic; server-side tunnel/session authorization must be implemented when the VPN gateway protocol is integrated.
 
 ## Important
 This is the subscription/account API only. It does not provide VPN gateways or a VPN tunnel. Do not ship the app until the device-signature flow and real VPN infrastructure have been integrated and tested.
