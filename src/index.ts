@@ -266,6 +266,15 @@ async function listSubscriptions(request: Request, env: Env): Promise<Response> 
   return json({ ok: true, items });
 }
 
+async function deleteSubscription(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  const body = await readJson(request);
+  if (!body || typeof body.id !== "string" || !/^[a-f0-9]{64}$/.test(body.id)) return error("شناسه اشتراک نامعتبر است.");
+  const result = await env.DB.prepare("DELETE FROM subscriptions WHERE code_hash = ?").bind(body.id).run();
+  if ((result.meta.changes ?? 0) !== 1) return error("اشتراک پیدا نشد.", 404);
+  return json({ ok: true, message: "اشتراک و کد آن برای همیشه حذف شد." });
+}
+
 async function updateSubscription(request: Request, env: Env, action: "revoke" | "extend"): Promise<Response> {
   if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
   const body = await readJson(request);
@@ -367,7 +376,8 @@ $("create").addEventListener("click",async()=>{
  try{
   const res=await fetch("/admin/codes",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({plan:$("plan").value,durationMonths:Number($("duration").value),count})});
   const data=await res.json();
-  $("result").textContent=data.ok ? "کدهای ساخته‌شده (فقط همین بار نمایش داده می‌شوند):\\n"+data.codes.join("\\n") : "خطا: "+(data.error||res.status);
+  $("result").textContent=data.ok ? "کدها ذخیره شدند و در فهرست اشتراک‌ها باقی می‌مانند.\\n"+data.codes.join("\\n") : "خطا: "+(data.error||res.status);
+  if(data.ok) await loadSubscriptions();
  }catch(e){$("result").textContent="ارتباط با سرور برقرار نشد."}
  finally{$("create").disabled=false}
 });
@@ -400,9 +410,12 @@ async function loadSubscriptions(){
       if(!Number.isInteger(months)||months<1||months>24)return;
       await manageSubscription("extend",item.id,{months});
     };
-    const revoke=document.createElement("button");revoke.textContent="مسدودکردن";revoke.style.background="#a8324a";
+    const revoke=document.createElement("button");revoke.textContent=item.status==="revoked"?"مسدود شده":"مسدودکردن";revoke.style.background="#a8324a";
+    revoke.disabled=item.status==="revoked";
     revoke.onclick=async()=>{if(confirm("این اشتراک مسدود شود؟"))await manageSubscription("revoke",item.id,{})};
-    actions.append(extend,revoke);card.appendChild(actions);
+    const remove=document.createElement("button");remove.textContent="حذف دائمی";remove.style.background="#6b2635";
+    remove.onclick=async()=>{if(confirm("این اشتراک و کد آن برای همیشه از پایگاه داده حذف شود؟ این کار برگشت‌پذیر نیست."))await manageSubscription("delete",item.id,{})};
+    actions.append(extend,revoke,remove);card.appendChild(actions);
    }
    box.appendChild(card);
   }
@@ -410,12 +423,19 @@ async function loadSubscriptions(){
 }
 async function manageSubscription(action,id,extra){
  const token=$("token").value.trim();
- const res=await fetch("/admin/subscriptions/"+action,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({id,...extra})});
- const data=await res.json();$("subscriptions").textContent=data.message||data.error||"";
- if(data.ok)await loadSubscriptions();
+ try{
+  const res=await fetch("/admin/subscriptions/"+action,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({id,...extra})});
+  const data=await res.json();
+  if(!res.ok||!data.ok) throw new Error(data.error||("خطای سرور: "+res.status));
+  $("subscriptions").textContent=data.message||"عملیات انجام شد.";
+  await loadSubscriptions();
+ }catch(e){$("subscriptions").textContent="خطا در انجام عملیات: "+e.message}
 }
+$("token").addEventListener("input",()=>{sessionStorage.setItem("nexvpn_admin_token",$("token").value)});
 $("refresh").addEventListener("click",loadSubscriptions);
 $("search").addEventListener("input",()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(loadSubscriptions,400)});
+const savedToken=sessionStorage.getItem("nexvpn_admin_token");
+if(savedToken){$("token").value=savedToken;loadSubscriptions();}
 </script></main></body></html>`;
         return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
       }
@@ -436,6 +456,9 @@ $("search").addEventListener("input",()=>{clearTimeout(window._searchTimer);wind
       }
       if (request.method === "POST" && url.pathname === "/admin/subscriptions/revoke") {
         return await updateSubscription(request, env, "revoke");
+      }
+      if (request.method === "POST" && url.pathname === "/admin/subscriptions/delete") {
+        return await deleteSubscription(request, env);
       }
       if (request.method === "POST" && url.pathname === "/admin/subscriptions/extend") {
         return await updateSubscription(request, env, "extend");
