@@ -57,7 +57,7 @@ jobs:
           test -f "nexvpn-wireeeeee.zip"
           mkdir -p "$RUNNER_TEMP/nexvpn-source"
           unzip -q "nexvpn-wireeeeee.zip" -d "$RUNNER_TEMP/nexvpn-source"
-          PROJECT_FILE="$(find "$RUNNER_TEMP/nexvpn-source" -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          PROJECT_FILE="$(find "$RUNNER_TEMP/nexvpn-source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           if [ -z "$PROJECT_FILE" ]; then
             echo "::error::The selected ZIP does not contain Gradle settings.gradle/settings.gradle.kts."
             find "$RUNNER_TEMP/nexvpn-source" -maxdepth 4 -type f | head -120
@@ -86,7 +86,7 @@ jobs:
             if grep -RniE --include='*.gradle' --include='*.gradle.kts' --include='*.toml' --include='*.properties' --include='*.kt' --include='*.java' --include='*.cpp' --include='*.c' --include='*.h' --include='*.go' --include='*.rs' 'wireguard|wire-guard|wg-go|boringtun|tun2socks|VpnService|GoBackend|Tunnel' "$PROJECT_DIR"; then :; else echo "No matching engine references found."; fi
             echo
             echo "## Native libraries"
-            find "$PROJECT_DIR" -type f \( -name '*.so' -o -name '*.aar' -o -name '*.jar' \) -printf '%P (%s bytes)\\n' | sort
+            find "$PROJECT_DIR" -type f \( -name '*.so' -o -name '*.aar' -o -name '*.jar' \) -printf '%P (%s bytes)\n' | sort
             echo
             echo "## Gradle dependencies"
             grep -RniE --include='*.gradle' --include='*.gradle.kts' 'implementation|api |runtimeOnly|wireguard|boringtun|tunnel' "$PROJECT_DIR" || true
@@ -118,7 +118,7 @@ jobs:
             gradle --no-daemon assembleDebug
           fi
           mkdir -p "$RUNNER_TEMP/nexvpn-apks"
-          find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$RUNNER_TEMP/nexvpn-apks/" \\;
+          find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$RUNNER_TEMP/nexvpn-apks/" \;
           if ! find "$RUNNER_TEMP/nexvpn-apks" -type f -name "*.apk" -print -quit | grep -q .; then
             echo "::error::Gradle completed but no APK was found."
             exit 1
