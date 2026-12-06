@@ -4,7 +4,7 @@ The approved server feed is stored in Cloudflare D1. No R2 bucket, R2 subscripti
 
 ## Cloudflare setup
 
-1. Apply migrations in order: `0004_feed_request_nonces.sql`, then `0005_d1_server_feed.sql`.
+1. Apply migrations in order: `0004_feed_request_nonces.sql`, `0005_d1_server_feed.sql`, then `0006_add_3g_free_plan.sql`.
 2. Keep `ADMIN_API_TOKEN` and `CODE_ENCRYPTION_KEY` as Worker secrets only.
 3. Deploy the Worker after the migrations are applied.
 
@@ -16,7 +16,7 @@ The existing D1 binding remains `DB`. There is no `FEED_BUCKET` binding.
 - `GET /admin/feed/status` — admin-only; reports feed readiness and record count.
 - `POST /api/servers` — returns only fresh servers in the activated subscription's country allowance, after device-signature verification.
 
-The client signs this exact UTF-8 message using the non-exportable P-256 key already bound during activation:
+The Worker enforces the plan country allowlist server-side, so a client cannot request a country outside its subscription. The client signs this exact UTF-8 message using the non-exportable P-256 key already bound during activation:
 
 ```text
 NEXVPN|servers|<UPPERCASE_CODE>|<TIMESTAMP_MS>|<32_TO_64_HEX_NONCE>
@@ -61,15 +61,15 @@ Only HTTPS source URLs, supported protocol URI prefixes, known country codes, un
 
 The publisher requires `permissionConfirmed: true`; this is an operator attestation, not an automated legal verification. Do not publish a configuration unless the source owner has explicitly allowed this use and redistribution.
 
-The API rejects feeds older than 30 minutes and filters countries according to the active paid plan. It returns raw configuration links only to a currently activated, unexpired, non-revoked subscription bound to the signing device.
+The publisher accepts only recently live-checked entries (30 minutes). The API keeps a published feed available for up to 90 minutes, which supports the hourly collector and one missed-run grace window. It filters countries according to the active subscription plan: 3G = FR/NZ; 4G = FR/NZ/US/GB/IT; 5G = all ten catalog countries. It returns raw configuration links only to a currently activated, unexpired, non-revoked subscription bound to the signing device.
 
 ## v2go workflow
 
-The Actions workflow runs the built-in source list maintained by upstream v2go (at a pinned revision) and live-tests candidates. It is configured to run every eight hours (`0 */8 * * *`) and can also be started manually. The resulting `working-live.txt` is a one-day review artifact; it is refreshed on each successful run but is not automatically published to NEXVPN users. Review source provenance and permission before preparing a manifest. Public aggregation does not establish that each source permits redistribution or that its operators are trustworthy.
+The Actions workflow runs the built-in source list maintained by upstream v2go (at a pinned revision), live-tests candidates, and publishes the resulting country-split feed to the Worker. It is scheduled hourly (`0 * * * *`) and can also be started manually. The collector currently uses upstream country-split filenames as the country label; this is not an independent geolocation check of the proxy exit IP. Public aggregation and a successful TCP reachability test do not establish that a source permits redistribution, that the proxy is trustworthy, or that its exit location matches its label. Only use sources for which redistribution and use are explicitly authorized.
 
 ## Remaining work before a real connection
 
-- Apply migrations 0004 and 0005, then deploy the Worker.
+- Apply migrations 0004, 0005, and 0006, then deploy the Worker.
 - Review source provenance and permission before preparing a manifest.
 - Publish an approved manifest through the admin endpoint.
 - Implement and test the Android VpnService + Xray-compatible core, including device signing and feed parsing.
