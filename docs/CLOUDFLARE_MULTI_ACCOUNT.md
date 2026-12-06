@@ -1,56 +1,74 @@
 # NEXVPN Cloudflare Multi-Account Controller
 
-## Scope
+## What is implemented
 
-This is a backend-only account registry foundation for up to eight Cloudflare accounts.
-The Android application must never receive Cloudflare API tokens or account-management
-credentials. Account IDs and operational status belong in D1; API tokens belong only
-in Worker secrets.
+This branch adds a backend-only registry for up to eight Cloudflare accounts:
 
-**Important:** a Cloudflare account is not a VPN exit server and does not provide a
-WireGuard tunnel or a public IP in a chosen country. This controller manages Cloudflare
-resources and account health only.
+- D1 metadata table: `cloudflare_accounts` (migration `0006_cloudflare_account_registry.sql`).
+- Admin UI: `/admin/cloudflare`.
+- Admin APIs:
+  - `GET /admin/cloudflare/accounts`
+  - `POST /admin/cloudflare/accounts` (register/update a slot)
+  - `POST /admin/cloudflare/accounts/enabled` (enable/disable a slot)
+  - `POST /admin/cloudflare/accounts/check` (check that each configured token can read its matching account)
+- API tokens are Worker secrets, never D1 rows, Git files, or Android app data.
+- The check endpoint returns only status/error codes. It never returns token values.
 
-## Current implementation status
+## Important architecture limitation
 
-- D1 registry schema: `migrations/0006_cloudflare_account_registry.sql`.
-- Maximum eight slots, unique Cloudflare account IDs.
-- Stores enabled/disabled state, health, observed usage, configured daily limit,
-  reset timestamp, and last error metadata.
-- No API tokens are stored in D1 or committed to Git.
-- This migration is not applied to the live D1 database.
+A Cloudflare API token is an authorization credential; it is not compute capacity and does not make an invocation of the existing Worker run under another account. The current NEXVPN Worker invocation is still billed and limited under the Cloudflare account where that Worker is deployed. Calling another account's API with a token does not transfer that invocation or its quota.
 
-## Credentials
+This branch therefore implements secure account registration and access-health checks. It does **not** rotate a running Worker invocation to another account, combine Free quotas, or bypass a daily limit. A separate, provider-approved deployment and routing topology would be required for independent Worker services, and must be designed within Cloudflare's written approval and product limits. Cloudflare accounts are also not VPS instances and do not provide WireGuard exit IPs.
 
-When account monitoring is implemented, use separate Worker secrets for each slot,
-for example `CF_ACCOUNT_1_API_TOKEN` through `CF_ACCOUNT_8_API_TOKEN`.
-Each token should be scoped to the minimum required read permissions for its own
-account. Do not put token values in `wrangler.toml`, source files, Android resources,
-GitHub commits, issues, or chat messages.
+## Deploying the D1 schema
 
-The secret names above are a proposed binding convention; they are not configured
-until explicitly added to the deployed Worker environment.
+Review the migration, then apply it to the existing database only when ready:
 
-## Traffic routing and quota handling
+```bash
+npx wrangler d1 migrations apply nexvpn-db --remote
+```
 
-Do not assume that storing eight tokens makes one Worker execute under eight accounts.
-A Worker invocation is billed/limited to the account in which that Worker deployment
-runs. Calling another account's Cloudflare API with its token does not transfer the
-current request to that account.
+Do not create a replacement database. The existing `wrangler.toml` already contains the current D1 database binding and ID.
 
-Before implementing any cross-account traffic routing, document the provider-approved
-architecture and verify how the client reaches the separate deployments. The controller
-must not silently retry quota-exhausted requests against another free account unless
-the exact routing model and aggregation have been explicitly authorized by Cloudflare.
-For operational outages, ordinary health-based failover between independently deployed,
-authorized services can be implemented separately.
+## Registering API tokens as Worker secrets
 
-## Next implementation steps
+After deploying the Worker code, add each token separately. Run these commands in the repository directory and enter the token only at the secure prompt:
 
-1. Add admin-only endpoints to register, disable, and inspect account slots.
-2. Add read-only Cloudflare API health/usage polling using the per-slot secrets.
-3. Add tests for secret isolation, slot validation, stale usage data, and account health.
-4. Only then design routing against the exact supported Worker deployments.
-5. Apply D1 migration and deploy only after reviewing the diff and confirming authorization.
+```bash
+npx wrangler secret put CF_ACCOUNT_1_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_2_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_3_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_4_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_5_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_6_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_7_API_TOKEN
+npx wrangler secret put CF_ACCOUNT_8_API_TOKEN
+```
 
-No live Cloudflare resources are changed by this branch.
+Use a separate, least-privilege token for each account. The token must have permission to read that account through the Cloudflare Accounts API. Do not paste token values into the admin form, GitHub, source files, Android Studio, or chat. The token is stored as a Worker secret for the NEXVPN Worker environment.
+
+## Registering account metadata
+
+Open `/admin/cloudflare` on the deployed NEXVPN Worker. Enter the existing `ADMIN_API_TOKEN` in the page, then register each slot with:
+- Slot number (1–8)
+- Cloudflare Account ID (32-character account ID)
+- Display name
+
+After adding the corresponding Worker secret, use **Check tokens and account access**. A healthy result confirms the token can read the registered account. It does not measure Workers daily request consumption.
+
+## What this does not do
+
+- It does not create VPN exit servers or WireGuard peers.
+- It does not turn Cloudflare Workers into VPS machines.
+- It does not automatically transfer client traffic to another account when the current Worker reaches a plan limit.
+- It does not deploy to Cloudflare or apply the migration automatically.
+- The daily usage columns are reserved metadata and are not populated by the token check endpoint.
+
+## Deployment sequence
+
+1. Review and merge this branch only after the Worker code and migration have passed CI.
+2. Apply migration 0006 to the existing D1 database.
+3. Deploy the Worker from the authorized Cloudflare account.
+4. Add the eight secrets with Wrangler.
+5. Register the account IDs in `/admin/cloudflare` and run the access checks.
+6. Confirm the intended architecture with Cloudflare before building any multi-deployment traffic routing.
