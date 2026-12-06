@@ -63,6 +63,22 @@ jobs:
           echo "Android Gradle project: $PROJECT_DIR"
           ls -la "$PROJECT_DIR"
 
+      - name: Prepare debug signing keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="$PROJECT_DIR/debug.keystore"
+          if [ ! -f "$KEYSTORE" ]; then
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          test -s "$KEYSTORE"
+
       - name: Build debug APK
         shell: bash
         run: |
