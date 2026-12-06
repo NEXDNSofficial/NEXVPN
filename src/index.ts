@@ -1,3 +1,5 @@
+import { handleConfigPanel } from "./config-panel";
+
 export interface Env {
   DB: D1Database;
   ADMIN_API_TOKEN: string;
@@ -702,6 +704,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     const url = new URL(request.url);
+    const configPanelResponse = await handleConfigPanel(request, env);
+    if (configPanelResponse) return configPanelResponse;
     try {
       if (request.method === "POST" && url.pathname === "/admin/feed/publish") {
         return await publishFeed(request, env);
