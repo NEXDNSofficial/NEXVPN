@@ -11,6 +11,7 @@ This branch adds a backend-only registry for up to eight Cloudflare accounts:
   - `POST /admin/cloudflare/accounts` (register/update a slot)
   - `POST /admin/cloudflare/accounts/enabled` (enable/disable a slot)
   - `POST /admin/cloudflare/accounts/check` (check that each configured token can read its matching account)
+  - `POST /admin/cloudflare/usage` (refresh today's account-wide Workers request estimate through GraphQL Analytics)
 - API tokens are Worker secrets, never D1 rows, Git files, or Android app data.
 - The check endpoint returns only status/error codes. It never returns token values.
 
@@ -45,7 +46,7 @@ npx wrangler secret put CF_ACCOUNT_7_API_TOKEN
 npx wrangler secret put CF_ACCOUNT_8_API_TOKEN
 ```
 
-Use a separate, least-privilege token for each account. The token must have permission to read that account through the Cloudflare Accounts API. Do not paste token values into the admin form, GitHub, source files, Android Studio, or chat. The token is stored as a Worker secret for the NEXVPN Worker environment.
+Use a separate, least-privilege token for each account. Each token needs both `Account Settings: Read` (for the account health check) and `Account Analytics: Read` (for the daily Workers usage estimate). Do not paste token values into the admin form, GitHub, source files, Android Studio, or chat. The token is stored as a Worker secret for the NEXVPN Worker environment.
 
 ## Registering account metadata
 
@@ -54,7 +55,7 @@ Open `/admin/cloudflare` on the deployed NEXVPN Worker. Enter the existing `ADMI
 - Cloudflare Account ID (32-character account ID)
 - Display name
 
-After adding the corresponding Worker secret, use **Check tokens and account access**. A healthy result confirms the token can read the registered account. It does not measure Workers daily request consumption.
+After adding the corresponding Worker secret, use **Check tokens and account access**. A healthy result confirms the token can read the registered account. Use **Refresh daily usage** to query Workers Analytics for all Workers in that account and display an estimate of today's requests against 100,000.
 
 ## What this does not do
 
@@ -62,7 +63,7 @@ After adding the corresponding Worker secret, use **Check tokens and account acc
 - It does not turn Cloudflare Workers into VPS machines.
 - It does not automatically transfer client traffic to another account when the current Worker reaches a plan limit.
 - It does not deploy to Cloudflare or apply the migration automatically.
-- The daily usage columns are reserved metadata and are not populated by the token check endpoint.
+- The daily usage display is an Analytics estimate, not Cloudflare's authoritative billing/quota counter. Analytics can lag and may differ from billable usage; use the Cloudflare dashboard as the source of truth. The display is refreshed on demand, not continuously.
 
 ## Deployment sequence
 
