@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "nexvpn-2444444448888.zip"
+      - "nexvpn-ediiiiitiano.zip"
       - ".github/workflows/build-nexvpn-zip.yml"
   workflow_dispatch:
 
@@ -49,9 +50,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f "nexvpn-2444444448888.zip"
+          SOURCE_ZIP="nexvpn-ediiiiitiano.zip"
+          if [ ! -f "$SOURCE_ZIP" ]; then SOURCE_ZIP="nexvpn-2444444448888.zip"; fi
+          if [ ! -f "$SOURCE_ZIP" ]; then
+            echo "::error::No supported NEXVPN source ZIP was found."
+            exit 1
+          fi
+          echo "Building from $SOURCE_ZIP"
           mkdir -p "$RUNNER_TEMP/nexvpn-source"
-          unzip -q "nexvpn-2444444448888.zip" -d "$RUNNER_TEMP/nexvpn-source"
+          unzip -q "$SOURCE_ZIP" -d "$RUNNER_TEMP/nexvpn-source"
           PROJECT_FILE="$(find "$RUNNER_TEMP/nexvpn-source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           if [ -z "$PROJECT_FILE" ]; then
             echo "::error::The selected ZIP does not contain a Gradle settings.gradle/settings.gradle.kts file."
@@ -101,7 +108,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NEXVPN-APK-from-nexvpn-2444444448888
+          name: NEXVPN-APK-from-uploaded-source
           path: ${{ runner.temp }}/nexvpn-apks/*.apk
           if-no-files-found: error
           retention-days: 7
