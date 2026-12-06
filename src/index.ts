@@ -4,7 +4,7 @@ export interface Env {
   CODE_ENCRYPTION_KEY: string;
 }
 
-type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
+type Plan = "NEX_3G_FREE" | "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
 type CountryCode = "FR" | "NZ" | "US" | "GB" | "IT" | "DE" | "NL" | "JP" | "CA" | "SG";
 type Purpose = "activate" | "logout";
 
@@ -29,6 +29,7 @@ function countriesForPlan(plan: Plan | "NEX_3G_FREE"): CountryCode[] {
 type PublicJwk = JsonWebKey & { kty: "EC"; crv: "P-256"; x: string; y: string };
 
 const encoder = new TextEncoder();
+const FEED_MAX_AGE_MS = 90 * 60 * 1000; // Hourly collector plus one missed-run grace window.
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
@@ -332,7 +333,7 @@ async function createCodes(request: Request, env: Env): Promise<Response> {
     return error("دسترسی غیرمجاز است.", 401);
   }
   const body = await readJson(request);
-  if (!body || !["NEX_4G_PREMIUM", "NEX_5G_ULTIMATE"].includes(String(body.plan)) ||
+  if (!body || !["NEX_3G_FREE", "NEX_4G_PREMIUM", "NEX_5G_ULTIMATE"].includes(String(body.plan)) ||
       ![1, 3, 6, 12].includes(Number(body.durationMonths))) {
     return error("پلن یا مدت اشتراک نامعتبر است.");
   }
@@ -462,13 +463,13 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
     "SELECT generated_at, server_count FROM feed_metadata WHERE id = 1"
   ).first<{ generated_at: number; server_count: number }>();
   if (!meta) return error("هنوز سرور تأییدشده‌ای منتشر نشده است.", 503);
-  if (now - meta.generated_at > 30 * 60 * 1000) {
+  if (now - meta.generated_at > FEED_MAX_AGE_MS) {
     return error("فهرست سرورها قدیمی است؛ منتظر به‌روزرسانی بمانید.", 503);
   }
   const allowed = new Set(countriesForPlan(sub.plan));
   const result = await env.DB.prepare(
     "SELECT id, country, protocol, config, source, permission_confirmed, checked_at, latency_ms FROM feed_servers WHERE permission_confirmed = 1 AND checked_at >= ? ORDER BY latency_ms ASC LIMIT 500"
-  ).bind(now - 30 * 60 * 1000).all<{
+  ).bind(now - FEED_MAX_AGE_MS).all<{
     id: string; country: CountryCode; protocol: FeedServer["protocol"]; config: string;
     source: string; permission_confirmed: number; checked_at: number; latency_ms: number;
   }>();
@@ -525,7 +526,7 @@ small{color:#bac2d8}.result{white-space:pre-wrap;overflow-wrap:anywhere;margin-t
 <body><main><h1>پنل ساخت کد NEXVPN</h1>
 <p><small>کدهای اشتراک را برای صدور دستی تولید کن. توکن فقط در همین صفحه و تا زمان بستن آن در حافظه می‌ماند.</small></p>
 <label>توکن مدیر (ADMIN_API_TOKEN)</label><input id="token" type="password" autocomplete="off" placeholder="توکن محرمانه را وارد کن">
-<label>پلن</label><select id="plan"><option value="NEX_4G_PREMIUM">NEX 4G Premium</option><option value="NEX_5G_ULTIMATE">NEX 5G Ultimate</option></select>
+<label>پلن</label><select id="plan"><option value="NEX_3G_FREE">NEX 3G Free</option><option value="NEX_4G_PREMIUM">NEX 4G Premium</option><option value="NEX_5G_ULTIMATE">NEX 5G Ultimate</option></select>
 <label>مدت اشتراک</label><select id="duration"><option value="1">۱ ماه</option><option value="3">۳ ماه</option><option value="6">۶ ماه</option><option value="12">۱۲ ماه</option></select>
 <label>تعداد کد (حداکثر ۱۰۰)</label><input id="count" type="number" min="1" max="100" value="1">
 <button id="create">ساخت کد اشتراک</button><div class="result" id="result" role="status"></div>
