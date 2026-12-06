@@ -21,7 +21,7 @@ const COUNTRY_CATALOG: Array<{ code: CountryCode; name: string; flag: string }> 
   { code: "SG", name: "سنگاپور", flag: "🇸🇬" },
 ];
 
-function countriesForPlan(plan: Plan | "NEX_3G_FREE"): CountryCode[] {
+function countriesForPlan(plan: Plan): CountryCode[] {
   if (plan === "NEX_3G_FREE") return ["FR", "NZ"];
   if (plan === "NEX_4G_PREMIUM") return ["FR", "NZ", "US", "GB", "IT"];
   return ["FR", "NZ", "US", "GB", "IT", "DE", "NL", "JP", "CA", "SG"];
