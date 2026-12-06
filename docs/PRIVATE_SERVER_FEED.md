@@ -69,7 +69,7 @@ The Actions workflow runs the built-in source list maintained by upstream v2go (
 
 ## Remaining work before a real connection
 
-- Apply migrations 0004 and 0005, then deploy the Worker.
+- Apply migrations 0004, 0005, and 0006, then deploy the Worker.
 - Review source provenance and permission before preparing a manifest.
 - Publish an approved manifest through the admin endpoint.
 - Implement and test the Android VpnService + Xray-compatible core, including device signing and feed parsing.
