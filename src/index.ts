@@ -333,7 +333,7 @@ async function createCodes(request: Request, env: Env): Promise<Response> {
     return error("دسترسی غیرمجاز است.", 401);
   }
   const body = await readJson(request);
-  if (!body || !["NEX_3G_FREE", "NEX_4G_PREMIUM", "NEX_5G_ULTIMATE"].includes(String(body.plan)) ||
+  if (!body || !["NEX_4G_PREMIUM", "NEX_5G_ULTIMATE"].includes(String(body.plan)) ||
       ![1, 3, 6, 12].includes(Number(body.durationMonths))) {
     return error("پلن یا مدت اشتراک نامعتبر است.");
   }
@@ -428,6 +428,38 @@ async function feedStatus(request: Request, env: Env): Promise<Response> {
   return json({ ok: true, ready: true, count: row.server_count, generatedAt: row.generated_at });
 }
 
+async function getFreeServers(env: Env): Promise<Response> {
+  const now = Date.now();
+  const meta = await env.DB.prepare(
+    "SELECT generated_at, server_count FROM feed_metadata WHERE id = 1"
+  ).first<{ generated_at: number; server_count: number }>();
+  if (!meta) return error("هنوز سرور رایگان تأییدشده‌ای منتشر نشده است.", 503);
+  if (now - meta.generated_at > FEED_MAX_AGE_MS) {
+    return error("فهرست سرورهای رایگان قدیمی است؛ منتظر به‌روزرسانی بمانید.", 503);
+  }
+
+  // NEX 3G FREE is public: no account, subscription code, device challenge, or login.
+  const allowed = new Set(countriesForPlan("NEX_3G_FREE"));
+  const result = await env.DB.prepare(
+    "SELECT id, country, protocol, config, checked_at, latency_ms FROM feed_servers WHERE permission_confirmed = 1 AND checked_at >= ? ORDER BY latency_ms ASC LIMIT 500"
+  ).bind(now - FEED_MAX_AGE_MS).all<{
+    id: string; country: CountryCode; protocol: FeedServer["protocol"]; config: string;
+    checked_at: number; latency_ms: number;
+  }>();
+  const servers = (result.results || [])
+    .filter(x => allowed.has(x.country))
+    .map(x => ({
+      id: x.id,
+      country: x.country,
+      protocol: x.protocol,
+      config: x.config,
+      checkedAt: x.checked_at,
+      latencyMs: x.latency_ms,
+    }));
+  if (servers.length === 0) return error("فعلاً سرور رایگان آماده‌ای وجود ندارد.", 503);
+  return json({ ok: true, plan: "NEX_3G_FREE", generatedAt: meta.generated_at, servers });
+}
+
 async function getAuthorizedServers(request: Request, env: Env): Promise<Response> {
   const body = await readJson(request);
   if (!body || typeof body.code !== "string" || typeof body.nonce !== "string" ||
@@ -494,6 +526,9 @@ export default {
       if (request.method === "GET" && url.pathname === "/admin/feed/status") {
         return await feedStatus(request, env);
       }
+      if (request.method === "GET" && url.pathname === "/api/free/servers") {
+        return await getFreeServers(env);
+      }
       if (request.method === "POST" && url.pathname === "/api/servers") {
         return await getAuthorizedServers(request, env);
       }
@@ -526,7 +561,7 @@ small{color:#bac2d8}.result{white-space:pre-wrap;overflow-wrap:anywhere;margin-t
 <body><main><h1>پنل ساخت کد NEXVPN</h1>
 <p><small>کدهای اشتراک را برای صدور دستی تولید کن. توکن فقط در همین صفحه و تا زمان بستن آن در حافظه می‌ماند.</small></p>
 <label>توکن مدیر (ADMIN_API_TOKEN)</label><input id="token" type="password" autocomplete="off" placeholder="توکن محرمانه را وارد کن">
-<label>پلن</label><select id="plan"><option value="NEX_3G_FREE">NEX 3G Free</option><option value="NEX_4G_PREMIUM">NEX 4G Premium</option><option value="NEX_5G_ULTIMATE">NEX 5G Ultimate</option></select>
+<label>پلن</label><select id="plan"><option value="NEX_4G_PREMIUM">NEX 4G Premium</option><option value="NEX_5G_ULTIMATE">NEX 5G Ultimate</option></select>
 <label>مدت اشتراک</label><select id="duration"><option value="1">۱ ماه</option><option value="3">۳ ماه</option><option value="6">۶ ماه</option><option value="12">۱۲ ماه</option></select>
 <label>تعداد کد (حداکثر ۱۰۰)</label><input id="count" type="number" min="1" max="100" value="1">
 <button id="create">ساخت کد اشتراک</button><div class="result" id="result" role="status"></div>
