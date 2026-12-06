@@ -1,10 +1,15 @@
-name: Build NEXVPN APK from uploaded ZIP
+name: Build and audit NEXVPN Android ZIP
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "nexvpn-wireeeeee.zip"
+      - ".github/workflows/build-nexvpn-zip.yml"
   push:
     branches: [main]
     paths:
-      - "nexvpn-2444444448888.zip"
+      - "nexvpn-wireeeeee.zip"
       - ".github/workflows/build-nexvpn-zip.yml"
   workflow_dispatch:
 
@@ -12,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-and-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -49,19 +54,47 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f "nexvpn-2444444448888.zip"
+          test -f "nexvpn-wireeeeee.zip"
           mkdir -p "$RUNNER_TEMP/nexvpn-source"
-          unzip -q "nexvpn-2444444448888.zip" -d "$RUNNER_TEMP/nexvpn-source"
-          PROJECT_FILE="$(find "$RUNNER_TEMP/nexvpn-source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          unzip -q "nexvpn-wireeeeee.zip" -d "$RUNNER_TEMP/nexvpn-source"
+          PROJECT_FILE="$(find "$RUNNER_TEMP/nexvpn-source" -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
           if [ -z "$PROJECT_FILE" ]; then
-            echo "::error::The selected ZIP does not contain a Gradle settings.gradle/settings.gradle.kts file."
-            find "$RUNNER_TEMP/nexvpn-source" -maxdepth 3 -type f | head -80
+            echo "::error::The selected ZIP does not contain Gradle settings.gradle/settings.gradle.kts."
+            find "$RUNNER_TEMP/nexvpn-source" -maxdepth 4 -type f | head -120
             exit 1
           fi
           PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Android Gradle project: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+
+      - name: Audit archive and VPN engine integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$GITHUB_WORKSPACE/engineering-audit.md"
+          {
+            echo "# NEXVPN ZIP engineering audit"
+            echo
+            echo "- Archive: nexvpn-wireeeeee.zip"
+            echo "- SHA-256: $(sha256sum nexvpn-wireeeeee.zip | cut -d' ' -f1)"
+            echo "- Gradle project: $PROJECT_DIR"
+            echo
+            echo "## Project files"
+            find "$PROJECT_DIR" -type f | sed "s#^$PROJECT_DIR/##" | sort | head -300
+            echo
+            echo "## WireGuard / tunnel engine references"
+            if grep -RniE --include='*.gradle' --include='*.gradle.kts' --include='*.toml' --include='*.properties' --include='*.kt' --include='*.java' --include='*.cpp' --include='*.c' --include='*.h' --include='*.go' --include='*.rs' 'wireguard|wire-guard|wg-go|boringtun|tun2socks|VpnService|GoBackend|Tunnel' "$PROJECT_DIR"; then :; else echo "No matching engine references found."; fi
+            echo
+            echo "## Native libraries"
+            find "$PROJECT_DIR" -type f \( -name '*.so' -o -name '*.aar' -o -name '*.jar' \) -printf '%P (%s bytes)\\n' | sort
+            echo
+            echo "## Gradle dependencies"
+            grep -RniE --include='*.gradle' --include='*.gradle.kts' 'implementation|api |runtimeOnly|wireguard|boringtun|tunnel' "$PROJECT_DIR" || true
+            echo
+            echo "## Cloudflare / backend endpoint references"
+            grep -RniE --include='*.kt' --include='*.java' --include='*.xml' --include='*.json' --include='*.properties' 'workers.dev|/api/countries|/api/servers|/api/activate|NEX_3G_FREE|NEX_4G_PREMIUM|NEX_5G_ULTIMATE' "$PROJECT_DIR" || true
+          } > "$REPORT"
+          cat "$REPORT"
 
       - name: Prepare debug signing keystore
         shell: bash
@@ -69,13 +102,7 @@ jobs:
           set -euo pipefail
           KEYSTORE="$PROJECT_DIR/debug.keystore"
           if [ ! -f "$KEYSTORE" ]; then
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US" \
-              -keyalg RSA -keysize 2048 -validity 10000
+            keytool -genkeypair -v -keystore "$KEYSTORE" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           fi
           test -s "$KEYSTORE"
 
@@ -91,17 +118,19 @@ jobs:
             gradle --no-daemon assembleDebug
           fi
           mkdir -p "$RUNNER_TEMP/nexvpn-apks"
-          find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$RUNNER_TEMP/nexvpn-apks/" \;
+          find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$RUNNER_TEMP/nexvpn-apks/" \\;
           if ! find "$RUNNER_TEMP/nexvpn-apks" -type f -name "*.apk" -print -quit | grep -q .; then
             echo "::error::Gradle completed but no APK was found."
             exit 1
           fi
           ls -lh "$RUNNER_TEMP/nexvpn-apks"
 
-      - name: Upload APK artifact
+      - name: Upload APK and audit report
         uses: actions/upload-artifact@v4
         with:
-          name: NEXVPN-APK-from-nexvpn-2444444448888
-          path: ${{ runner.temp }}/nexvpn-apks/*.apk
+          name: NEXVPN-wirezip-audit-and-debug-apk
+          path: |
+            ${{ runner.temp }}/nexvpn-apks/*.apk
+            engineering-audit.md
           if-no-files-found: error
           retention-days: 7
