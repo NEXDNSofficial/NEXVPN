@@ -1,6 +1,7 @@
 export interface ConfigPanelEnv {
   DB: D1Database;
   ADMIN_API_TOKEN: string;
+  CODE_ENCRYPTION_KEY: string;
 }
 
 type Protocol = "vless" | "vmess" | "trojan" | "ss" | "hy2" | "tuic";
@@ -27,6 +28,17 @@ async function body(request: Request): Promise<Record<string, unknown> | null> {
     return value && typeof value === "object" ? value as Record<string, unknown> : null;
   } catch { return null; }
 }
+async function encryptConfig(value: string, secret: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(secret));
+  const key = await crypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, encoder.encode(value));
+  const bytes = new Uint8Array([...iv, ...new Uint8Array(encrypted)]);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
 function id(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x => x.toString(16).padStart(2, "0")).join("");
 }
@@ -39,6 +51,7 @@ async function list(request: Request, env: ConfigPanelEnv): Promise<Response> {
 }
 async function upload(request: Request, env: ConfigPanelEnv): Promise<Response> {
   if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
+  if (!env.CODE_ENCRYPTION_KEY) return fail("کلید رمزنگاری Worker تنظیم نشده است.", 503);
   const data = await body(request);
   const slot = Number(data && data.accountSlot);
   if (!data || !Number.isInteger(slot) || slot < 1 || slot > 8 ||
@@ -55,7 +68,7 @@ async function upload(request: Request, env: ConfigPanelEnv): Promise<Response> 
     const label = base + (lines.length > 1 ? " " + (i + 1) : "");
     statements.push(env.DB.prepare(
       "INSERT INTO managed_configs (id, account_slot, label, protocol, config, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)"
-    ).bind(id(), slot, label, protocol, config, now));
+    ).bind(id(), slot, label, protocol, await encryptConfig(config, env.CODE_ENCRYPTION_KEY), now));
   }
   await env.DB.batch(statements);
   return reply({ok:true, count:lines.length, accountSlot:slot}, 201);
