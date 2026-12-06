@@ -600,6 +600,85 @@ async function checkCloudflareAccounts(request: Request, env: Env): Promise<Resp
   return json({ ok: true, checkedAt: now, results });
 }
 
+
+async function refreshCloudflareUsage(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  const rows = await env.DB.prepare(
+    "SELECT slot, account_id FROM cloudflare_accounts WHERE enabled = 1 ORDER BY slot"
+  ).all<{ slot: number; account_id: string }>();
+  const now = new Date();
+  const start = new Date(now);
+  start.setUTCHours(0, 0, 0, 0);
+  const nextReset = new Date(start.getTime() + 24 * 60 * 60 * 1000).getTime();
+  const query = `query GetWorkersDailyUsage($accountTag: string!, $start: Time!, $end: Time!) {
+    viewer {
+      accounts(filter: { accountTag: $accountTag }) {
+        workersInvocationsAdaptive(limit: 10000, filter: {
+          datetime_geq: $start,
+          datetime_leq: $end
+        }) {
+          sum { requests }
+        }
+      }
+    }
+  }`;
+  const results = await Promise.all((rows.results || []).map(async row => {
+    const token = cloudflareAccountToken(env, row.slot);
+    if (!token) return { slot: row.slot, ok: false, error: "TOKEN_MISSING" };
+    try {
+      const response = await fetch("https://api.cloudflare.com/client/v4/graphql", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          query,
+          variables: {
+            accountTag: row.account_id,
+            start: start.toISOString(),
+            end: now.toISOString(),
+          },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload = await response.json() as {
+        data?: { viewer?: { accounts?: Array<{ workersInvocationsAdaptive?: Array<{ sum?: { requests?: number } }> }> } };
+        errors?: Array<{ message?: string; extensions?: { code?: string } }>;
+      };
+      if (!response.ok || payload.errors?.length || !payload.data?.viewer?.accounts?.length) {
+        const message = payload.errors?.[0]?.message || "Analytics API request failed";
+        const code = payload.errors?.[0]?.extensions?.code || String(response.status);
+        return { slot: row.slot, ok: false, error: code, message };
+      }
+      const buckets = payload.data.viewer.accounts[0].workersInvocationsAdaptive || [];
+      const used = buckets.reduce((total, bucket) => total + Number(bucket.sum?.requests || 0), 0);
+      await env.DB.prepare(
+        "UPDATE cloudflare_accounts SET daily_request_count = ?, usage_reset_at = ?, updated_at = ? WHERE slot = ?"
+      ).bind(used, Math.floor(nextReset / 1000), now.getTime(), row.slot).run();
+      return {
+        slot: row.slot,
+        ok: true,
+        used,
+        limit: 100000,
+        remaining: Math.max(0, 100000 - used),
+        percent: Math.min(100, Math.round((used / 100000) * 1000) / 10),
+        resetAt: nextReset,
+        measuredAt: now.getTime(),
+        approximate: true,
+      };
+    } catch (cause) {
+      return { slot: row.slot, ok: false, error: "NETWORK_ERROR" };
+    }
+  }));
+  return json({
+    ok: true,
+    results,
+    note: "آمار از Workers Analytics API دریافت شده و تخمینی است؛ برای عدد قطعی سهمیه، داشبورد Cloudflare مرجع نهایی است.",
+  });
+}
+
 function cloudflareAccountsPage(): Response {
   const html = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXVPN Cloudflare Accounts</title>
 <style>body{font-family:system-ui;background:#101322;color:#f4f5fb;margin:0;padding:20px}main{max-width:760px;margin:20px auto;background:#1a2033;padding:20px;border-radius:16px}input,button{box-sizing:border-box;width:100%;padding:11px;margin:6px 0;border-radius:9px;border:1px solid #46506b;background:#11182a;color:white;font:inherit}button{background:#7657ed;border:0;font-weight:700}small,.muted{color:#bac2d8}.card{border:1px solid #46506b;background:#11182a;border-radius:10px;padding:12px;margin:10px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}</style></head><body><main>
@@ -607,13 +686,14 @@ function cloudflareAccountsPage(): Response {
 <label>توکن مدیر</label><input id="admin" type="password" autocomplete="off">
 <div class="grid"><div><label>جایگاه (۱ تا ۸)</label><input id="slot" type="number" min="1" max="8" value="1"></div><div><label>Cloudflare Account ID</label><input id="accountId" autocomplete="off"></div></div>
 <label>نام نمایشی</label><input id="displayName" maxlength="64" value="Cloudflare Account 1">
-<button id="save">ذخیره حساب</button><button id="check">بررسی توکن‌ها و دسترسی حساب‌ها</button><div id="status" class="muted"></div><h3>وضعیت ۸ جایگاه</h3><div id="items"></div>
+<button id="save">ذخیره حساب</button><button id="check">بررسی توکن‌ها و دسترسی حساب‌ها</button><button id="usage">به‌روزرسانی مصرف روزانه</button><div id="status" class="muted"></div><p class="muted">مصرف روزانه به‌صورت تخمینی از Workers Analytics دریافت می‌شود؛ عدد قطعی سهمیه را در داشبورد Cloudflare بررسی کنید.</p><h3>وضعیت و مصرف ۸ جایگاه</h3><div id="items"></div>
 <script>
 const $=id=>document.getElementById(id);
 function headers(){return {"Authorization":"Bearer "+$("admin").value.trim(),"Content-Type":"application/json"}}
-async function load(){if(!$("admin").value.trim())return;const r=await fetch("/admin/cloudflare/accounts",{headers:headers()});const d=await r.json();if(!d.ok)throw Error(d.error||r.status);$("items").innerHTML="";for(const x of d.items){const el=document.createElement("section");el.className="card";const title=document.createElement("b");title.textContent="حساب "+x.slot+" — "+(x.displayName||"ثبت‌نشده");const info=document.createElement("p");info.className="muted";info.textContent="Account ID: "+(x.accountId||"—")+" | Token: "+(x.tokenConfigured?"ثبت شده":"ثبت نشده")+" | وضعیت: "+x.health;const toggle=document.createElement("button");toggle.textContent=x.enabled?"غیرفعال‌کردن":"فعال‌کردن";toggle.onclick=async()=>{await fetch("/admin/cloudflare/accounts/enabled",{method:"POST",headers:headers(),body:JSON.stringify({slot:x.slot,enabled:!x.enabled})});await load()};el.append(title,info,toggle);$("items").append(el)}}
+async function load(){if(!$("admin").value.trim())return;const r=await fetch("/admin/cloudflare/accounts",{headers:headers()});const d=await r.json();if(!d.ok)throw Error(d.error||r.status);$("items").innerHTML="";for(const x of d.items){const el=document.createElement("section");el.className="card";const title=document.createElement("b");title.textContent="حساب "+x.slot+" — "+(x.displayName||"ثبت‌نشده");const info=document.createElement("p");info.className="muted";info.textContent="Account ID: "+(x.accountId||"—")+" | Token: "+(x.tokenConfigured?"ثبت شده":"ثبت نشده")+" | وضعیت: "+x.health;el.append(title,info);if(x.configured){const usage=document.createElement("p");usage.className="muted";if(x.dailyRequestCount===null){usage.textContent="مصرف امروز: هنوز دریافت نشده";}else{const used=Number(x.dailyRequestCount);const limit=Number(x.dailyRequestLimit||100000);const remaining=Math.max(0,limit-used);usage.textContent="مصرف تخمینی امروز: "+used.toLocaleString("en-US")+" / "+limit.toLocaleString("en-US")+" | باقی‌مانده: "+remaining.toLocaleString("en-US")+" ("+Math.min(100,Math.round(used/limit*1000)/10)+"٪)";const bar=document.createElement("progress");bar.max=limit;bar.value=Math.min(limit,used);bar.style.width="100%";el.append(usage,bar); }if(x.dailyRequestCount===null)el.append(usage);}const toggle=document.createElement("button");toggle.textContent=x.enabled?"غیرفعال‌کردن":"فعال‌کردن";toggle.onclick=async()=>{await fetch("/admin/cloudflare/accounts/enabled",{method:"POST",headers:headers(),body:JSON.stringify({slot:x.slot,enabled:!x.enabled})});await load()};el.append(toggle);$("items").append(el)}}
 $("save").onclick=async()=>{try{const r=await fetch("/admin/cloudflare/accounts",{method:"POST",headers:headers(),body:JSON.stringify({slot:Number($("slot").value),accountId:$("accountId").value.trim(),displayName:$("displayName").value.trim()})});const d=await r.json();$("status").textContent=d.ok?"ذخیره شد. حالا Secret متناظر را در Worker تنظیم کنید.":d.error;await load()}catch(e){$("status").textContent=e.message}};
 $("check").onclick=async()=>{try{const r=await fetch("/admin/cloudflare/accounts/check",{method:"POST",headers:headers()});const d=await r.json();$("status").textContent=d.ok?"بررسی تمام شد: "+d.results.filter(x=>x.ok).length+" حساب سالم از "+d.results.length:"خطا: "+d.error;await load()}catch(e){$("status").textContent=e.message}};
+$("usage").onclick=async()=>{try{$("usage").disabled=true;$("status").textContent="در حال دریافت آمار مصرف...";const r=await fetch("/admin/cloudflare/usage",{method:"POST",headers:headers()});const d=await r.json();if(!d.ok)throw Error(d.error||r.status);const failed=d.results.filter(x=>!x.ok);$("status").textContent="آمار به‌روزرسانی شد: "+d.results.filter(x=>x.ok).length+" حساب؛ "+(failed.length?"خطا در "+failed.length+" حساب.":"بدون خطا.")+(failed.length?" جزئیات: "+failed.map(x=>"حساب "+x.slot+": "+(x.error||"خطا")).join(" | "):"");await load()}catch(e){$("status").textContent=e.message}finally{$("usage").disabled=false}};
 </script></main></body></html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
@@ -660,6 +740,9 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/admin/cloudflare/accounts/check") {
         return await checkCloudflareAccounts(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/admin/cloudflare/usage") {
+        return await refreshCloudflareUsage(request, env);
       }
       if (request.method === "GET" && url.pathname === "/admin") {
         const html = `<!doctype html>
