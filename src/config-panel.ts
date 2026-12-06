@@ -1,0 +1,94 @@
+export interface ConfigPanelEnv {
+  DB: D1Database;
+  ADMIN_API_TOKEN: string;
+  CODE_ENCRYPTION_KEY: string;
+}
+
+type Protocol = "vless" | "vmess" | "trojan" | "ss" | "hy2" | "tuic";
+const prefixes: Record<Protocol, string> = {
+  vless: "vless://", vmess: "vmess://", trojan: "trojan://",
+  ss: "ss://", hy2: "hy2://", tuic: "tuic://"
+};
+const headers = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Access-Control-Allow-Origin": "*"
+};
+function reply(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), { status, headers });
+}
+function fail(message: string, status = 400): Response {
+  return reply({ ok: false, error: message }, status);
+}
+function authorized(request: Request, env: ConfigPanelEnv): boolean {
+  return !!env.ADMIN_API_TOKEN && request.headers.get("Authorization") === "Bearer " + env.ADMIN_API_TOKEN;
+}
+async function body(request: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const value = await request.json();
+    return value && typeof value === "object" ? value as Record<string, unknown> : null;
+  } catch { return null; }
+}
+async function encryptConfig(value: string, secret: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(secret));
+  const key = await crypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, encoder.encode(value));
+  const bytes = new Uint8Array([...iv, ...new Uint8Array(encrypted)]);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+function id(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function list(request: Request, env: ConfigPanelEnv): Promise<Response> {
+  if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
+  const rows = await env.DB.prepare(
+    "SELECT id, account_slot, label, protocol, enabled, created_at FROM managed_configs ORDER BY account_slot, created_at DESC"
+  ).all<{id:string;account_slot:number;label:string;protocol:string;enabled:number;created_at:number}>();
+  return reply({ok:true, items:rows.results || []});
+}
+async function upload(request: Request, env: ConfigPanelEnv): Promise<Response> {
+  if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
+  if (!env.CODE_ENCRYPTION_KEY) return fail("کلید رمزنگاری Worker تنظیم نشده است.", 503);
+  const data = await body(request);
+  const slot = Number(data && data.accountSlot);
+  if (!data || !Number.isInteger(slot) || slot < 1 || slot > 8 ||
+      typeof data.configs !== "string" || data.configs.length > 500000) return fail("شماره حساب یا متن کانفیگ‌ها معتبر نیست.");
+  const lines = data.configs.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  if (!lines.length || lines.length > 200) return fail("تعداد کانفیگ‌ها باید بین ۱ تا ۲۰۰ باشد.");
+  const statements: D1PreparedStatement[] = [];
+  const now = Date.now();
+  for (let i = 0; i < lines.length; i++) {
+    const config = lines[i];
+    const protocol = (Object.keys(prefixes) as Protocol[]).find(p => config.startsWith(prefixes[p]));
+    if (!protocol || config.length > 12000) return fail("خط " + (i + 1) + ": نوع کانفیگ پشتیبانی نمی‌شود یا طول آن بیش از حد است.");
+    const base = typeof data.label === "string" && data.label.trim() ? data.label.trim().slice(0, 40) : protocol.toUpperCase();
+    const label = base + (lines.length > 1 ? " " + (i + 1) : "");
+    statements.push(env.DB.prepare(
+      "INSERT INTO managed_configs (id, account_slot, label, protocol, config, enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)"
+    ).bind(id(), slot, label, protocol, await encryptConfig(config, env.CODE_ENCRYPTION_KEY), now));
+  }
+  await env.DB.batch(statements);
+  return reply({ok:true, count:lines.length, accountSlot:slot}, 201);
+}
+async function remove(request: Request, env: ConfigPanelEnv): Promise<Response> {
+  if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
+  const data = await body(request);
+  if (!data || typeof data.id !== "string" || !/^[a-f0-9]{32}$/.test(data.id)) return fail("شناسه کانفیگ نامعتبر است.");
+  const result = await env.DB.prepare("DELETE FROM managed_configs WHERE id = ?").bind(data.id).run();
+  if ((result.meta.changes || 0) !== 1) return fail("کانفیگ پیدا نشد.", 404);
+  return reply({ok:true});
+}
+const page = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXVPN Config Manager</title><style>*{box-sizing:border-box}body{font-family:system-ui;background:#0b1020;color:#f3f5ff;margin:0;padding:16px}main{max-width:850px;margin:20px auto;background:#151d31;border:1px solid #303d59;border-radius:20px;padding:20px}h1{font-size:23px}.muted{color:#aebbd3;font-size:13px;line-height:1.8}.panel{background:#0d1528;border:1px solid #34425f;border-radius:14px;padding:14px;margin:14px 0}label{display:block;margin:10px 0 6px}input,select,textarea,button{width:100%;padding:12px;border-radius:10px;border:1px solid #405071;background:#0a1224;color:#fff;font:inherit}textarea{min-height:180px;direction:ltr;text-align:left}button{background:#7159e8;border:0;font-weight:700;margin-top:10px}.item{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #303d59;padding:12px 0}.item button{width:auto;background:#9b354b}.tag{color:#b8aaff;font-size:12px}.row{display:grid;grid-template-columns:1fr 2fr;gap:10px}@media(max-width:560px){.row{grid-template-columns:1fr}.item{align-items:flex-start;flex-direction:column}.item button{width:100%}}</style></head><body><main><h1>مدیریت کانفیگ‌های NEXVPN</h1><p class="muted">کانفیگ‌ها را در گروه حساب مربوطه ذخیره کن. پنل دسته‌بندی و مدیریت می‌کند؛ جابه‌جایی به‌دلیل رسیدن به سهمیه برای دور زدن محدودیت سرویس انجام نمی‌شود.</p><section class="panel"><label>توکن مدیر</label><input id="token" type="password" autocomplete="off" placeholder="ADMIN_API_TOKEN"><div class="row"><div><label>گروه حساب</label><select id="slot"><option value="1">حساب ۱</option><option value="2">حساب ۲</option><option value="3">حساب ۳</option><option value="4">حساب ۴</option><option value="5">حساب ۵</option><option value="6">حساب ۶</option><option value="7">حساب ۷</option><option value="8">حساب ۸</option></select></div><div><label>نام گروه / برچسب</label><input id="label" maxlength="40" placeholder="مثلاً سرورهای اروپا"></div></div><label>کانفیگ‌ها (هر خط یک کانفیگ)</label><textarea id="configs" placeholder="vless://...&#10;vmess://...&#10;trojan://..."></textarea><button id="upload">ذخیره کانفیگ‌ها</button><div id="status" class="muted"></div></section><section class="panel"><h3>کانفیگ‌های ثبت‌شده</h3><button id="refresh">تازه‌سازی فهرست</button><div id="items" class="muted"></div></section><script>const $=id=>document.getElementById(id);const hs=()=>({"Authorization":"Bearer "+$("token").value.trim(),"Content-Type":"application/json"});async function load(){if(!$("token").value.trim())return;const r=await fetch("/admin/configs/list",{headers:hs()});const d=await r.json();if(!d.ok)throw Error(d.error||"خطا");$("items").textContent="";if(!d.items.length){$("items").textContent="هنوز کانفیگی ثبت نشده است.";return}for(const x of d.items){const el=document.createElement("div");el.className="item";const info=document.createElement("div");const b=document.createElement("b");b.textContent="حساب "+x.account_slot+" · "+x.label;const sub=document.createElement("div");sub.className="tag";sub.textContent=x.protocol.toUpperCase()+" · "+(x.enabled?"فعال":"غیرفعال");info.append(b,sub);const del=document.createElement("button");del.textContent="حذف";del.onclick=async()=>{if(!confirm("این کانفیگ حذف شود؟"))return;const q=await fetch("/admin/configs/delete",{method:"POST",headers:hs(),body:JSON.stringify({id:x.id})});const z=await q.json();$("status").textContent=z.ok?"حذف شد.":z.error;await load()};el.append(info,del);$("items").append(el)}}$("upload").onclick=async()=>{try{$("upload").disabled=true;$("status").textContent="در حال ذخیره...";const r=await fetch("/admin/configs/upload",{method:"POST",headers:hs(),body:JSON.stringify({accountSlot:Number($("slot").value),label:$("label").value,configs:$("configs").value})});const d=await r.json();if(!d.ok)throw Error(d.error||"خطا");$("status").textContent=d.count+" کانفیگ در گروه حساب "+d.accountSlot+" ذخیره شد.";$("configs").value="";await load()}catch(e){$("status").textContent=e.message}finally{$("upload").disabled=false}};$("refresh").onclick=()=>load().catch(e=>$("status").textContent=e.message);</script></main></body></html>';
+export async function handleConfigPanel(request: Request, env: ConfigPanelEnv): Promise<Response | null> {
+  const path = new URL(request.url).pathname;
+  if (path === "/admin/configs" && request.method === "GET") {
+    return new Response(page, {headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store"}});
+  }
+  if (path === "/admin/configs/list" && request.method === "GET") return list(request, env);
+  if (path === "/admin/configs/upload" && request.method === "POST") return upload(request, env);
+  if (path === "/admin/configs/delete" && request.method === "POST") return remove(request, env);
+  return null;
+}
