@@ -1,0 +1,86 @@
+name: Build NEXVPN APK from uploaded ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "nexvpn-2444444448888.zip"
+      - ".github/workflows/build-nexvpn-zip.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle fallback
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Extract selected source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "nexvpn-2444444448888.zip"
+          mkdir -p "$RUNNER_TEMP/nexvpn-source"
+          unzip -q "nexvpn-2444444448888.zip" -d "$RUNNER_TEMP/nexvpn-source"
+          PROJECT_FILE="$(find "$RUNNER_TEMP/nexvpn-source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "::error::The selected ZIP does not contain a Gradle settings.gradle/settings.gradle.kts file."
+            find "$RUNNER_TEMP/nexvpn-source" -maxdepth 3 -type f | head -80
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android Gradle project: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
+          fi
+          mkdir -p "$RUNNER_TEMP/nexvpn-apks"
+          find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$RUNNER_TEMP/nexvpn-apks/" \;
+          if ! find "$RUNNER_TEMP/nexvpn-apks" -type f -name "*.apk" -print -quit | grep -q .; then
+            echo "::error::Gradle completed but no APK was found."
+            exit 1
+          fi
+          ls -lh "$RUNNER_TEMP/nexvpn-apks"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXVPN-APK-from-nexvpn-2444444448888
+          path: ${{ runner.temp }}/nexvpn-apks/*.apk
+          if-no-files-found: error
+          retention-days: 7
