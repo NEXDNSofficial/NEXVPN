@@ -52,6 +52,7 @@ async function list(request: Request, env: ConfigPanelEnv): Promise<Response> {
 async function upload(request: Request, env: ConfigPanelEnv): Promise<Response> {
   if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
   if (!env.CODE_ENCRYPTION_KEY) return fail("کلید رمزنگاری Worker تنظیم نشده است.", 503);
+  await ensureJsonConfigTable(env);
   const data = await body(request);
   const slot = Number(data && data.accountSlot);
   if (!data || !Number.isInteger(slot) || slot < 1 || slot > 8 ||
@@ -82,6 +83,22 @@ async function remove(request: Request, env: ConfigPanelEnv): Promise<Response> 
   return reply({ok:true});
 }
 
+async function ensureJsonConfigTable(env: ConfigPanelEnv): Promise<void> {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS managed_json_configs (
+      id TEXT PRIMARY KEY,
+      account_slot INTEGER NOT NULL CHECK (account_slot BETWEEN 1 AND 8),
+      label TEXT NOT NULL,
+      config TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
+      created_at INTEGER NOT NULL
+    )
+  `).run();
+  await env.DB.prepare(
+    "CREATE INDEX IF NOT EXISTS idx_managed_json_configs_account_enabled ON managed_json_configs(account_slot, enabled, created_at)"
+  ).run();
+}
+
 async function uploadJson(request: Request, env: ConfigPanelEnv): Promise<Response> {
   if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
   if (!env.CODE_ENCRYPTION_KEY) return fail("کلید رمزنگاری Worker تنظیم نشده است.", 503);
@@ -106,6 +123,7 @@ async function uploadJson(request: Request, env: ConfigPanelEnv): Promise<Respon
 }
 async function listJson(request: Request, env: ConfigPanelEnv): Promise<Response> {
   if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
+  await ensureJsonConfigTable(env);
   const rows = await env.DB.prepare(
     "SELECT id, account_slot, label, enabled, created_at FROM managed_json_configs ORDER BY account_slot, created_at DESC"
   ).all<{id:string;account_slot:number;label:string;enabled:number;created_at:number}>();
@@ -113,6 +131,7 @@ async function listJson(request: Request, env: ConfigPanelEnv): Promise<Response
 }
 async function removeJson(request: Request, env: ConfigPanelEnv): Promise<Response> {
   if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
+  await ensureJsonConfigTable(env);
   const data = await body(request);
   if (!data || typeof data.id !== "string" || !/^[a-f0-9]{32}$/.test(data.id)) return fail("شناسه نامعتبر است.");
   const result = await env.DB.prepare("DELETE FROM managed_json_configs WHERE id = ?").bind(data.id).run();
