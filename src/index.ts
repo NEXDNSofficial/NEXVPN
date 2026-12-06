@@ -2,6 +2,14 @@ export interface Env {
   DB: D1Database;
   ADMIN_API_TOKEN: string;
   CODE_ENCRYPTION_KEY: string;
+  CF_ACCOUNT_1_API_TOKEN?: string;
+  CF_ACCOUNT_2_API_TOKEN?: string;
+  CF_ACCOUNT_3_API_TOKEN?: string;
+  CF_ACCOUNT_4_API_TOKEN?: string;
+  CF_ACCOUNT_5_API_TOKEN?: string;
+  CF_ACCOUNT_6_API_TOKEN?: string;
+  CF_ACCOUNT_7_API_TOKEN?: string;
+  CF_ACCOUNT_8_API_TOKEN?: string;
 }
 
 type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
@@ -482,6 +490,134 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
   return json({ ok: true, generatedAt: meta.generated_at, servers });
 }
 
+
+function cloudflareAccountToken(env: Env, slot: number): string | undefined {
+  switch (slot) {
+    case 1: return env.CF_ACCOUNT_1_API_TOKEN;
+    case 2: return env.CF_ACCOUNT_2_API_TOKEN;
+    case 3: return env.CF_ACCOUNT_3_API_TOKEN;
+    case 4: return env.CF_ACCOUNT_4_API_TOKEN;
+    case 5: return env.CF_ACCOUNT_5_API_TOKEN;
+    case 6: return env.CF_ACCOUNT_6_API_TOKEN;
+    case 7: return env.CF_ACCOUNT_7_API_TOKEN;
+    case 8: return env.CF_ACCOUNT_8_API_TOKEN;
+    default: return undefined;
+  }
+}
+
+async function listCloudflareAccounts(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  const rows = await env.DB.prepare(
+    "SELECT slot, account_id, display_name, enabled, health_status, daily_request_count, daily_request_limit, usage_reset_at, last_checked_at, last_error_code, last_error_at FROM cloudflare_accounts ORDER BY slot"
+  ).all<{
+    slot: number; account_id: string; display_name: string; enabled: number;
+    health_status: string; daily_request_count: number; daily_request_limit: number;
+    usage_reset_at: number | null; last_checked_at: number | null;
+    last_error_code: string | null; last_error_at: number | null;
+  }>();
+  const bySlot = new Map((rows.results || []).map(row => [row.slot, row]));
+  const items = Array.from({ length: 8 }, (_, index) => {
+    const slot = index + 1;
+    const row = bySlot.get(slot);
+    return {
+      slot,
+      configured: Boolean(row),
+      accountId: row?.account_id ?? null,
+      displayName: row?.display_name ?? null,
+      enabled: row ? row.enabled === 1 : false,
+      health: row?.health_status ?? "not_configured",
+      dailyRequestCount: row?.daily_request_count ?? null,
+      dailyRequestLimit: row?.daily_request_limit ?? null,
+      usageResetAt: row?.usage_reset_at ?? null,
+      lastCheckedAt: row?.last_checked_at ?? null,
+      lastErrorCode: row?.last_error_code ?? null,
+      tokenConfigured: Boolean(cloudflareAccountToken(env, slot)),
+    };
+  });
+  return json({ ok: true, items });
+}
+
+async function saveCloudflareAccount(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  const body = await readJson(request);
+  if (!body || !Number.isInteger(body.slot) || Number(body.slot) < 1 || Number(body.slot) > 8 ||
+      typeof body.accountId !== "string" || !/^[a-f0-9]{32}$/i.test(body.accountId) ||
+      typeof body.displayName !== "string" || !body.displayName.trim() || body.displayName.trim().length > 64) {
+    return error("شماره جایگاه، شناسه حساب یا نام نمایشی معتبر نیست.");
+  }
+  const slot = Number(body.slot);
+  const now = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO cloudflare_accounts (slot, account_id, display_name, enabled, health_status, created_at, updated_at) VALUES (?, ?, ?, 1, 'unknown', ?, ?) ON CONFLICT(slot) DO UPDATE SET account_id = excluded.account_id, display_name = excluded.display_name, enabled = 1, health_status = 'unknown', last_error_code = NULL, updated_at = excluded.updated_at"
+  ).bind(slot, body.accountId.toLowerCase(), body.displayName.trim(), now, now).run();
+  return json({ ok: true, message: "اطلاعات حساب ذخیره شد. برای بررسی دسترسی، توکن متناظر را به‌صورت Worker Secret تنظیم کنید." });
+}
+
+async function setCloudflareAccountEnabled(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  const body = await readJson(request);
+  if (!body || !Number.isInteger(body.slot) || Number(body.slot) < 1 || Number(body.slot) > 8 ||
+      typeof body.enabled !== "boolean") return error("شماره حساب یا وضعیت فعال‌بودن معتبر نیست.");
+  const result = await env.DB.prepare(
+    "UPDATE cloudflare_accounts SET enabled = ?, health_status = ?, updated_at = ? WHERE slot = ?"
+  ).bind(body.enabled ? 1 : 0, body.enabled ? "unknown" : "disabled", Date.now(), Number(body.slot)).run();
+  if ((result.meta.changes ?? 0) !== 1) return error("این جایگاه حساب ثبت نشده است.", 404);
+  return json({ ok: true });
+}
+
+async function checkCloudflareAccounts(request: Request, env: Env): Promise<Response> {
+  if (!isAdmin(request, env)) return error("دسترسی غیرمجاز است.", 401);
+  const rows = await env.DB.prepare(
+    "SELECT slot, account_id FROM cloudflare_accounts WHERE enabled = 1 ORDER BY slot"
+  ).all<{ slot: number; account_id: string }>();
+  const now = Date.now();
+  const results = await Promise.all((rows.results || []).map(async row => {
+    const token = cloudflareAccountToken(env, row.slot);
+    if (!token) {
+      await env.DB.prepare("UPDATE cloudflare_accounts SET health_status = 'unavailable', last_error_code = 'TOKEN_MISSING', last_error_at = ?, last_checked_at = ?, updated_at = ? WHERE slot = ?")
+        .bind(now, now, now, row.slot).run();
+      return { slot: row.slot, ok: false, error: "TOKEN_MISSING" };
+    }
+    try {
+      const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + row.account_id, {
+        headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await response.json() as { success?: boolean; errors?: Array<{ code?: number }> };
+      const ok = response.ok && data.success === true;
+      const errorCode = ok ? null : String(data.errors?.[0]?.code ?? response.status);
+      await env.DB.prepare(
+        "UPDATE cloudflare_accounts SET health_status = ?, last_checked_at = ?, last_error_code = ?, last_error_at = ?, updated_at = ? WHERE slot = ?"
+      ).bind(ok ? "healthy" : "degraded", now, errorCode, ok ? null : now, now, row.slot).run();
+      return { slot: row.slot, ok, error: errorCode };
+    } catch {
+      await env.DB.prepare(
+        "UPDATE cloudflare_accounts SET health_status = 'unavailable', last_checked_at = ?, last_error_code = 'NETWORK_ERROR', last_error_at = ?, updated_at = ? WHERE slot = ?"
+      ).bind(now, now, now, row.slot).run();
+      return { slot: row.slot, ok: false, error: "NETWORK_ERROR" };
+    }
+  }));
+  return json({ ok: true, checkedAt: now, results });
+}
+
+function cloudflareAccountsPage(): Response {
+  const html = `<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXVPN Cloudflare Accounts</title>
+<style>body{font-family:system-ui;background:#101322;color:#f4f5fb;margin:0;padding:20px}main{max-width:760px;margin:20px auto;background:#1a2033;padding:20px;border-radius:16px}input,button{box-sizing:border-box;width:100%;padding:11px;margin:6px 0;border-radius:9px;border:1px solid #46506b;background:#11182a;color:white;font:inherit}button{background:#7657ed;border:0;font-weight:700}small,.muted{color:#bac2d8}.card{border:1px solid #46506b;background:#11182a;border-radius:10px;padding:12px;margin:10px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}</style></head><body><main>
+<h2>مدیریت حساب‌های Cloudflare</h2><p class="muted">این صفحه فقط اطلاعات حساب و سلامت دسترسی API را مدیریت می‌کند. توکن‌ها را در این صفحه وارد نکنید؛ آن‌ها باید به‌صورت Worker Secret ثبت شوند.</p>
+<label>توکن مدیر</label><input id="admin" type="password" autocomplete="off">
+<div class="grid"><div><label>جایگاه (۱ تا ۸)</label><input id="slot" type="number" min="1" max="8" value="1"></div><div><label>Cloudflare Account ID</label><input id="accountId" autocomplete="off"></div></div>
+<label>نام نمایشی</label><input id="displayName" maxlength="64" value="Cloudflare Account 1">
+<button id="save">ذخیره حساب</button><button id="check">بررسی توکن‌ها و دسترسی حساب‌ها</button><div id="status" class="muted"></div><h3>وضعیت ۸ جایگاه</h3><div id="items"></div>
+<script>
+const $=id=>document.getElementById(id);
+function headers(){return {"Authorization":"Bearer "+$("admin").value.trim(),"Content-Type":"application/json"}}
+async function load(){if(!$("admin").value.trim())return;const r=await fetch("/admin/cloudflare/accounts",{headers:headers()});const d=await r.json();if(!d.ok)throw Error(d.error||r.status);$("items").innerHTML="";for(const x of d.items){const el=document.createElement("section");el.className="card";const title=document.createElement("b");title.textContent="حساب "+x.slot+" — "+(x.displayName||"ثبت‌نشده");const info=document.createElement("p");info.className="muted";info.textContent="Account ID: "+(x.accountId||"—")+" | Token: "+(x.tokenConfigured?"ثبت شده":"ثبت نشده")+" | وضعیت: "+x.health;const toggle=document.createElement("button");toggle.textContent=x.enabled?"غیرفعال‌کردن":"فعال‌کردن";toggle.onclick=async()=>{await fetch("/admin/cloudflare/accounts/enabled",{method:"POST",headers:headers(),body:JSON.stringify({slot:x.slot,enabled:!x.enabled})});await load()};el.append(title,info,toggle);$("items").append(el)}}
+$("save").onclick=async()=>{try{const r=await fetch("/admin/cloudflare/accounts",{method:"POST",headers:headers(),body:JSON.stringify({slot:Number($("slot").value),accountId:$("accountId").value.trim(),displayName:$("displayName").value.trim()})});const d=await r.json();$("status").textContent=d.ok?"ذخیره شد. حالا Secret متناظر را در Worker تنظیم کنید.":d.error;await load()}catch(e){$("status").textContent=e.message}};
+$("check").onclick=async()=>{try{const r=await fetch("/admin/cloudflare/accounts/check",{method:"POST",headers:headers()});const d=await r.json();$("status").textContent=d.ok?"بررسی تمام شد: "+d.results.filter(x=>x.ok).length+" حساب سالم از "+d.results.length:"خطا: "+d.error;await load()}catch(e){$("status").textContent=e.message}};
+</script></main></body></html>`;
+  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
@@ -509,6 +645,21 @@ export default {
             NEX_5G_ULTIMATE: countriesForPlan("NEX_5G_ULTIMATE"),
           },
         });
+      }
+      if (request.method === "GET" && url.pathname === "/admin/cloudflare") {
+        return cloudflareAccountsPage();
+      }
+      if (request.method === "GET" && url.pathname === "/admin/cloudflare/accounts") {
+        return await listCloudflareAccounts(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/admin/cloudflare/accounts") {
+        return await saveCloudflareAccount(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/admin/cloudflare/accounts/enabled") {
+        return await setCloudflareAccountEnabled(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/admin/cloudflare/accounts/check") {
+        return await checkCloudflareAccounts(request, env);
       }
       if (request.method === "GET" && url.pathname === "/admin") {
         const html = `<!doctype html>
