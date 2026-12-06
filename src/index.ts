@@ -607,7 +607,7 @@ async function refreshCloudflareUsage(request: Request, env: Env): Promise<Respo
     "SELECT slot, account_id FROM cloudflare_accounts WHERE enabled = 1 ORDER BY slot"
   ).all<{ slot: number; account_id: string }>();
   const now = new Date();
-  const start = new Date(now);
+  const start = new Date(now.getTime());
   start.setUTCHours(0, 0, 0, 0);
   const nextReset = new Date(start.getTime() + 24 * 60 * 60 * 1000).getTime();
   const query = `query GetWorkersDailyUsage($accountTag: string!, $start: Time!, $end: Time!) {
@@ -668,7 +668,7 @@ async function refreshCloudflareUsage(request: Request, env: Env): Promise<Respo
         measuredAt: now.getTime(),
         approximate: true,
       };
-    } catch (cause) {
+    } catch {
       return { slot: row.slot, ok: false, error: "NETWORK_ERROR" };
     }
   }));
