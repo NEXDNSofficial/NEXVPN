@@ -2,7 +2,7 @@ name: Build NEXVPN APK from uploaded ZIP
 
 on:
   push:
-    branches: [main]
+    branches: [main, integration/nexvpn-ediiiiitiano-2026-12-06]
     paths:
       - "nexvpn-2444444448888.zip"
       - "nexvpn-ediiiiitiano.zip"
