@@ -647,7 +647,6 @@ export default {
         });
       }
       if (request.method === "GET" && url.pathname === "/admin/cloudflare") {
-        if (!isAdmin(request, env)) return error("برای مشاهده پنل، توکن مدیر را در درخواست API وارد کنید.", 401);
         return cloudflareAccountsPage();
       }
       if (request.method === "GET" && url.pathname === "/admin/cloudflare/accounts") {
