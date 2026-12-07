@@ -1,0 +1,71 @@
+name: Build NEXVPN Android APK from source ZIP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract Android source archive
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          candidates = [
+              Path("nexvpn dissssururu.zip"),
+              Path("nexvpn-dissssururu.zip"),
+              Path("nexvpn-disssururu.zip"),
+          ]
+          archive = next((p for p in candidates if p.is_file()), None)
+          if archive is None:
+              zips = list(Path(".").glob("*.zip"))
+              if len(zips) != 1:
+                  raise SystemExit("Could not uniquely identify Android source ZIP: " + ", ".join(map(str,zips)))
+              archive = zips[0]
+          out = Path("android-source")
+          out.mkdir(exist_ok=True)
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit("Corrupt ZIP entry: " + bad)
+              z.extractall(out)
+          print("Extracted", archive, "entries:", len(zipfile.ZipFile(archive).namelist()))
+          PY
+
+      - name: Locate Gradle project and build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          WRAPPER="$(find android-source -type f -name gradlew -print -quit)"
+          if [ -z "$WRAPPER" ]; then
+            echo "No gradlew found in the ZIP. Archive is not a self-contained Gradle Android project."
+            find android-source -maxdepth 4 -type f | head -200
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$WRAPPER")"
+          chmod +x "$WRAPPER"
+          cd "$PROJECT_DIR"
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexvpn-debug-apk
+          path: android-source/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
