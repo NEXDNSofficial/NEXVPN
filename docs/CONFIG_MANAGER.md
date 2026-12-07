@@ -20,7 +20,7 @@ Supported schemes: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, and TUIC.
 ## Deployment
 
 1. Review and merge this branch.
-2. Apply migration 0007 to the existing `nexvpn-db` database:
+2. Apply all pending migrations to the existing `nexvpn-db` database, in order (including 0009 and 0010):
    `npx wrangler d1 migrations apply nexvpn-db --remote`
 3. Deploy the existing Worker from this repository.
 4. Ensure the existing `ADMIN_API_TOKEN` and `CODE_ENCRYPTION_KEY` Worker secrets are configured.
