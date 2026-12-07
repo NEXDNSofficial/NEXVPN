@@ -14,12 +14,17 @@ export interface Env {
   CF_ACCOUNT_8_API_TOKEN?: string;
 }
 
-type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
+type Plan = "NEX_3G_FREE" | "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
 
 function speedPolicyFor(plan: Plan) {
-  return plan === "NEX_5G_ULTIMATE"
-    ? { tier: plan, mode: "uncapped" as const, limitBps: null }
-    : { tier: plan, mode: "capped" as const, limitBps: 2 * 1024 * 1024 };
+  if (plan === "NEX_5G_ULTIMATE") {
+    return { tier: plan, mode: "uncapped" as const, limitBps: null };
+  }
+  return {
+    tier: plan,
+    mode: "capped" as const,
+    limitBps: plan === "NEX_3G_FREE" ? 850 * 1024 : 2 * 1024 * 1024,
+  };
 }
 type Purpose = "activate" | "logout";
 
@@ -520,10 +525,10 @@ async function getAuthorizedConfigs(request: Request, env: Env): Promise<Respons
 
   if (!env.CODE_ENCRYPTION_KEY) return error("سرویس رمزگشایی کانفیگ آماده نیست.", 503);
   const rows = await env.DB.prepare(
-    "SELECT id, account_slot, label, minimum_plan, config, created_at FROM managed_json_configs WHERE enabled = 1 AND (minimum_plan = 'NEX_4G_PREMIUM' OR minimum_plan = ?) ORDER BY account_slot, created_at DESC LIMIT 20"
-  ).bind(sub.plan).all<{id:string;account_slot:number;label:string;minimum_plan:Plan;config:string;created_at:number}>();
+    "SELECT id, account_slot, label, config, created_at FROM managed_json_configs WHERE enabled = 1 ORDER BY account_slot, created_at DESC LIMIT 20"
+  ).all<{id:string;account_slot:number;label:string;config:string;created_at:number}>();
 
-  const items: Array<{id:string;accountSlot:number;label:string;minimumPlan:Plan;createdAt:number;config:unknown}> = [];
+  const items: Array<{id:string;accountSlot:number;label:string;createdAt:number;config:unknown}> = [];
   let totalBytes = 0;
   for (const row of rows.results || []) {
     const clear = await decryptCode(row.config, env.CODE_ENCRYPTION_KEY);
@@ -535,7 +540,7 @@ async function getAuthorizedConfigs(request: Request, env: Env): Promise<Respons
     catch { return error("ساختار یکی از کانفیگ‌های ذخیره‌شده معتبر نیست.", 503); }
     items.push({
       id: row.id, accountSlot: row.account_slot, label: row.label,
-      minimumPlan: row.minimum_plan, createdAt: row.created_at, config
+      createdAt: row.created_at, config
     });
   }
 
