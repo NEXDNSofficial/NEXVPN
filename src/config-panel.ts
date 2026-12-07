@@ -123,7 +123,6 @@ async function uploadJson(request: Request, env: ConfigPanelEnv): Promise<Respon
 }
 async function listJson(request: Request, env: ConfigPanelEnv): Promise<Response> {
   if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
-  await ensureJsonConfigTable(env);
   const rows = await env.DB.prepare(
     "SELECT id, account_slot, label, enabled, created_at FROM managed_json_configs ORDER BY account_slot, created_at DESC"
   ).all<{id:string;account_slot:number;label:string;enabled:number;created_at:number}>();
@@ -131,7 +130,6 @@ async function listJson(request: Request, env: ConfigPanelEnv): Promise<Response
 }
 async function removeJson(request: Request, env: ConfigPanelEnv): Promise<Response> {
   if (!authorized(request, env)) return fail("دسترسی غیرمجاز است.", 401);
-  await ensureJsonConfigTable(env);
   const data = await body(request);
   if (!data || typeof data.id !== "string" || !/^[a-f0-9]{32}$/.test(data.id)) return fail("شناسه نامعتبر است.");
   const result = await env.DB.prepare("DELETE FROM managed_json_configs WHERE id = ?").bind(data.id).run();
