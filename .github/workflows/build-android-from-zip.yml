@@ -2,6 +2,11 @@ name: Build NEXVPN Android APK from source ZIP
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-android-from-zip.yml'
+      - 'nexvpn dissssururu.zip'
 
 permissions:
   contents: read
