@@ -479,6 +479,72 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
 }
 
 
+
+async function getAuthorizedConfigs(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request);
+  if (!body || typeof body.code !== "string" || typeof body.nonce !== "string" ||
+      !/^[A-Fa-f0-9]{32,64}$/.test(body.nonce) || typeof body.timestamp !== "number" ||
+      typeof body.signature !== "string") return error("درخواست دریافت کانفیگ ناقص است.");
+  const code = body.code.trim().toUpperCase();
+  if (!/^NEX-[A-F0-9]{20}$/.test(code)) return error("کد اشتراک نامعتبر است.", 401);
+  const now = Date.now();
+  if (Math.abs(now - body.timestamp) > 60 * 1000) return error("زمان درخواست معتبر نیست؛ ساعت دستگاه را بررسی کنید.", 401);
+
+  const codeHash = await sha256(code);
+  const sub = await env.DB.prepare(
+    "SELECT expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
+  ).bind(codeHash).first<{
+    expires_at: number | null; device_public_key_hash: string | null;
+    device_public_key_jwk: string | null; revoked_at: number | null;
+  }>();
+  if (!sub || sub.revoked_at !== null || !sub.expires_at || sub.expires_at <= now ||
+      !sub.device_public_key_hash || !sub.device_public_key_jwk) return error("اشتراک فعال و متصل به این دستگاه پیدا نشد.", 403);
+
+  let jwk: PublicJwk;
+  try { jwk = JSON.parse(sub.device_public_key_jwk) as PublicJwk; }
+  catch { return error("کلید دستگاه معتبر نیست.", 403); }
+  const message = `NEXVPN|configs|${code}|${body.timestamp}|${body.nonce}`;
+  if (!(await verifyProof(jwk, message, body.signature))) return error("امضای دستگاه نامعتبر است.", 401);
+
+  try {
+    await env.DB.prepare("DELETE FROM feed_request_nonces WHERE expires_at < ?").bind(now).run();
+    await env.DB.prepare("INSERT INTO feed_request_nonces (nonce, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(body.nonce, codeHash, now, now + 5 * 60 * 1000).run();
+  } catch {
+    return error("این درخواست قبلاً استفاده شده است.", 409);
+  }
+
+  if (!env.CODE_ENCRYPTION_KEY) return error("سرویس رمزگشایی کانفیگ آماده نیست.", 503);
+  const rows = await env.DB.prepare(
+    "SELECT id, account_slot, label, config, created_at FROM managed_json_configs WHERE enabled = 1 ORDER BY account_slot, created_at DESC LIMIT 20"
+  ).all<{id:string;account_slot:number;label:string;config:string;created_at:number}>();
+
+  const items: Array<{id:string;accountSlot:number;label:string;createdAt:number;config:unknown}> = [];
+  let totalBytes = 0;
+  for (const row of rows.results || []) {
+    const clear = await decryptCode(row.config, env.CODE_ENCRYPTION_KEY);
+    if (clear === null) return error("خواندن امن یکی از کانفیگ‌ها ناموفق بود.", 503);
+    totalBytes += encoder.encode(clear).length;
+    if (totalBytes > 2 * 1024 * 1024) return error("حجم کانفیگ‌های فعال بیش از حد مجاز است.", 413);
+    let config: unknown;
+    try { config = JSON.parse(clear); }
+    catch { return error("ساختار یکی از کانفیگ‌های ذخیره‌شده معتبر نیست.", 503); }
+    items.push({
+      id: row.id, accountSlot: row.account_slot, label: row.label,
+      createdAt: row.created_at, config
+    });
+  }
+
+  return new Response(JSON.stringify({ok:true, count:items.length, items}), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      ...corsHeaders,
+      "Cache-Control": "no-store, private",
+      "Pragma": "no-cache"
+    }
+  });
+}
+
 function cloudflareAccountToken(env: Env, slot: number): string | undefined {
   switch (slot) {
     case 1: return env.CF_ACCOUNT_1_API_TOKEN;
@@ -698,6 +764,9 @@ export default {
       }
       if (request.method === "GET" && url.pathname === "/admin/feed/status") {
         return await feedStatus(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/api/configs") {
+        return await getAuthorizedConfigs(request, env);
       }
       if (request.method === "POST" && url.pathname === "/api/servers") {
         return await getAuthorizedServers(request, env);
