@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "nexvpn-2444444448888.zip"
+      - "nexvpn dissssururu.zip"
       - ".github/workflows/build-nexvpn-zip.yml"
   workflow_dispatch:
 
@@ -49,7 +49,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f "nexvpn-2444444448888.zip"
+          test -f "nexvpn-dissssururu.zip"
           mkdir -p "$RUNNER_TEMP/nexvpn-source"
           unzip -q "nexvpn-2444444448888.zip" -d "$RUNNER_TEMP/nexvpn-source"
           PROJECT_FILE="$(find "$RUNNER_TEMP/nexvpn-source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
