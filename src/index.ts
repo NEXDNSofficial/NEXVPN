@@ -15,26 +15,10 @@ export interface Env {
 }
 
 type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
-type CountryCode = "FR" | "NZ" | "US" | "GB" | "IT" | "DE" | "NL" | "JP" | "CA" | "SG";
 type Purpose = "activate" | "logout";
 
-const COUNTRY_CATALOG: Array<{ code: CountryCode; name: string; flag: string }> = [
-  { code: "FR", name: "فرانسه", flag: "🇫🇷" },
-  { code: "NZ", name: "نیوزیلند", flag: "🇳🇿" },
-  { code: "US", name: "آمریکا", flag: "🇺🇸" },
-  { code: "GB", name: "انگلیس", flag: "🇬🇧" },
-  { code: "IT", name: "ایتالیا", flag: "🇮🇹" },
-  { code: "DE", name: "آلمان", flag: "🇩🇪" },
-  { code: "NL", name: "هلند", flag: "🇳🇱" },
-  { code: "JP", name: "ژاپن", flag: "🇯🇵" },
-  { code: "CA", name: "کانادا", flag: "🇨🇦" },
-  { code: "SG", name: "سنگاپور", flag: "🇸🇬" },
-];
-
-function countriesForPlan(plan: Plan | "NEX_3G_FREE"): CountryCode[] {
-  if (plan === "NEX_3G_FREE") return ["FR", "NZ"];
-  if (plan === "NEX_4G_PREMIUM") return ["FR", "NZ", "US", "GB", "IT"];
-  return ["FR", "NZ", "US", "GB", "IT", "DE", "NL", "JP", "CA", "SG"];
+function validCountryCode(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Z]{2}$/.test(value);
 }
 type PublicJwk = JsonWebKey & { kty: "EC"; crv: "P-256"; x: string; y: string };
 
@@ -222,7 +206,11 @@ async function activate(request: Request, env: Env): Promise<Response> {
     ok: true,
     message: "اشتراک با موفقیت فعال شد.",
     plan: fresh?.plan,
-    allowedCountries: fresh?.plan ? countriesForPlan(fresh.plan) : [],
+    allowedCountries: [],
+    countryRestrictions: false,
+    speedPolicy: fresh?.plan === "NEX_5G_ULTIMATE"
+      ? { tier: fresh.plan, mode: "uncapped" }
+      : { tier: fresh?.plan, mode: "backend-config-required", limitBps: null },
     durationMonths: fresh?.duration_months,
     activatedAt: fresh?.activated_at,
     expiresAt: fresh?.expires_at,
@@ -368,7 +356,7 @@ async function createCodes(request: Request, env: Env): Promise<Response> {
 
 type FeedServer = {
   id: string;
-  country: CountryCode;
+  country: string;
   protocol: "vless" | "vmess" | "trojan" | "ss" | "hy2" | "tuic";
   config: string;
   source: string;
@@ -390,7 +378,7 @@ async function publishFeed(request: Request, env: Env): Promise<Response> {
     if (!item || typeof item !== "object") return error("یکی از رکوردهای سرور نامعتبر است.");
     const x = item as Record<string, unknown>;
     if (typeof x.id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(x.id) || ids.has(x.id) ||
-        typeof x.country !== "string" || !COUNTRY_CATALOG.some(c => c.code === x.country) ||
+        !validCountryCode(x.country) ||
         !["vless", "vmess", "trojan", "ss", "hy2", "tuic"].includes(String(x.protocol)) ||
         typeof x.config !== "string" || x.config.length > 12000 ||
         typeof x.source !== "string" || !/^https:\/\//i.test(x.source) ||
@@ -406,7 +394,7 @@ async function publishFeed(request: Request, env: Env): Promise<Response> {
     if (!x.config.startsWith(prefix[String(x.protocol)])) return error("پروتکل با قالب کانفیگ مطابقت ندارد.");
     ids.add(x.id);
     servers.push({
-      id: x.id, country: x.country as CountryCode, protocol: x.protocol as FeedServer["protocol"],
+      id: x.id, country: x.country, protocol: x.protocol as FeedServer["protocol"],
       config: x.config, source: x.source, permissionConfirmed: true,
       checkedAt: x.checkedAt, latencyMs: x.latencyMs
     });
@@ -475,15 +463,13 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
   if (now - meta.generated_at > 30 * 60 * 1000) {
     return error("فهرست سرورها قدیمی است؛ منتظر به‌روزرسانی بمانید.", 503);
   }
-  const allowed = new Set(countriesForPlan(sub.plan));
   const result = await env.DB.prepare(
     "SELECT id, country, protocol, config, source, permission_confirmed, checked_at, latency_ms FROM feed_servers WHERE permission_confirmed = 1 AND checked_at >= ? ORDER BY latency_ms ASC LIMIT 500"
   ).bind(now - 30 * 60 * 1000).all<{
-    id: string; country: CountryCode; protocol: FeedServer["protocol"]; config: string;
+    id: string; country: string; protocol: FeedServer["protocol"]; config: string;
     source: string; permission_confirmed: number; checked_at: number; latency_ms: number;
   }>();
   const servers: FeedServer[] = (result.results || [])
-    .filter(x => allowed.has(x.country))
     .map(x => ({
       id: x.id, country: x.country, protocol: x.protocol, config: x.config,
       source: x.source, permissionConfirmed: x.permission_confirmed === 1,
@@ -720,14 +706,14 @@ export default {
         return json({ ok: true, service: "NEXVPN API", timestamp: Date.now() });
       }
       if (request.method === "GET" && url.pathname === "/api/countries") {
+        const rows = await env.DB.prepare(
+          "SELECT DISTINCT country FROM feed_servers WHERE permission_confirmed = 1 AND checked_at >= ? ORDER BY country"
+        ).bind(Date.now() - 30 * 60 * 1000).all<{ country: string }>();
         return json({
           ok: true,
-          countries: COUNTRY_CATALOG,
-          plans: {
-            NEX_3G_FREE: countriesForPlan("NEX_3G_FREE"),
-            NEX_4G_PREMIUM: countriesForPlan("NEX_4G_PREMIUM"),
-            NEX_5G_ULTIMATE: countriesForPlan("NEX_5G_ULTIMATE"),
-          },
+          countries: (rows.results || []).filter(row => validCountryCode(row.country)).map(row => ({ code: row.country })),
+          countryRestrictions: false,
+          note: "این فهرست فقط مکان‌های موجود در فید را نشان می‌دهد و محدودیت پلن نیست.",
         });
       }
       if (request.method === "GET" && url.pathname === "/admin/cloudflare") {
