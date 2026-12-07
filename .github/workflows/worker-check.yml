@@ -32,3 +32,5 @@ jobs:
         run: npm install --no-save --no-package-lock typescript @cloudflare/workers-types
       - name: Type-check Worker
         run: npx tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --lib ES2022 --types @cloudflare/workers-types src/index.ts
+      - name: Validate D1 migration chain and data preservation
+        run: python3 scripts/check-migrations.py
