@@ -479,6 +479,86 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
 }
 
 
+async function decryptManagedConfig(value: string, secret: string): Promise<string | null> {
+  try {
+    const raw = Uint8Array.from(atob(value), c => c.charCodeAt(0));
+    const iv = raw.slice(0, 12);
+    const ciphertext = raw.slice(12);
+    const keyBytes = await crypto.subtle.digest("SHA-256", encoder.encode(secret));
+    const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["decrypt"]);
+    const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+    return new TextDecoder().decode(clear);
+  } catch {
+    return null;
+  }
+}
+
+async function getAuthorizedJsonConfigs(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request);
+  if (!body || typeof body.code !== "string" || typeof body.nonce !== "string" ||
+      !/^[A-Fa-f0-9]{32,64}$/.test(body.nonce) || typeof body.timestamp !== "number" ||
+      typeof body.signature !== "string") return error("درخواست دریافت تنظیمات ناقص است.");
+  if (!env.CODE_ENCRYPTION_KEY) return error("کلید رمزگشایی Worker تنظیم نشده است.", 503);
+
+  const code = body.code.trim().toUpperCase();
+  if (!/^NEX-[A-F0-9]{20}$/.test(code)) return error("کد اشتراک نامعتبر است.", 401);
+  const now = Date.now();
+  if (Math.abs(now - body.timestamp) > 60 * 1000) return error("زمان درخواست معتبر نیست؛ ساعت دستگاه را بررسی کنید.", 401);
+
+  const codeHash = await sha256(code);
+  const sub = await env.DB.prepare(
+    "SELECT expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
+  ).bind(codeHash).first<{
+    expires_at: number | null; device_public_key_hash: string | null;
+    device_public_key_jwk: string | null; revoked_at: number | null;
+  }>();
+  if (!sub || sub.revoked_at !== null || !sub.expires_at || sub.expires_at <= now ||
+      !sub.device_public_key_hash || !sub.device_public_key_jwk) {
+    return error("اشتراک فعال و متصل به این دستگاه پیدا نشد.", 403);
+  }
+
+  let jwk: PublicJwk;
+  try { jwk = JSON.parse(sub.device_public_key_jwk) as PublicJwk; }
+  catch { return error("کلید دستگاه معتبر نیست.", 403); }
+
+  const message = `NEXVPN|configs|${code}|${body.timestamp}|${body.nonce}`;
+  if (!(await verifyProof(jwk, message, body.signature))) return error("امضای دستگاه نامعتبر است.", 401);
+
+  try {
+    await env.DB.prepare("DELETE FROM feed_request_nonces WHERE expires_at < ?").bind(now).run();
+    await env.DB.prepare("INSERT INTO feed_request_nonces (nonce, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(body.nonce, codeHash, now, now + 5 * 60 * 1000).run();
+  } catch {
+    return error("این درخواست قبلاً استفاده شده است.", 409);
+  }
+
+  const rows = await env.DB.prepare(
+    "SELECT id, account_slot, label, config, created_at FROM managed_json_configs WHERE enabled = 1 ORDER BY account_slot ASC, created_at DESC"
+  ).all<{ id: string; account_slot: number; label: string; config: string; created_at: number }>();
+
+  const configs = [];
+  for (const row of rows.results || []) {
+    const clear = await decryptManagedConfig(row.config, env.CODE_ENCRYPTION_KEY);
+    if (!clear) continue;
+    try {
+      const parsed = JSON.parse(clear);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+      configs.push({
+        id: row.id,
+        accountSlot: row.account_slot,
+        label: row.label,
+        config: parsed,
+        createdAt: row.created_at
+      });
+    } catch {
+      // Ignore corrupted or invalid stored records without exposing their contents.
+    }
+  }
+
+  return json({ ok: true, count: configs.length, configs });
+}
+
+
 function cloudflareAccountToken(env: Env, slot: number): string | undefined {
   switch (slot) {
     case 1: return env.CF_ACCOUNT_1_API_TOKEN;
@@ -701,6 +781,9 @@ export default {
       }
       if (request.method === "POST" && url.pathname === "/api/servers") {
         return await getAuthorizedServers(request, env);
+      }
+      if (request.method === "POST" && url.pathname === "/api/configs") {
+        return await getAuthorizedJsonConfigs(request, env);
       }
       if (request.method === "GET" && url.pathname === "/health") {
         return json({ ok: true, service: "NEXVPN API", timestamp: Date.now() });
