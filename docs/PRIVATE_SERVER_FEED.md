@@ -14,7 +14,7 @@ The existing D1 binding remains `DB`. There is no `FEED_BUCKET` binding.
 
 - `POST /admin/feed/publish` — admin-only; validates and replaces the D1 server feed.
 - `GET /admin/feed/status` — admin-only; reports feed readiness and record count.
-- `POST /api/servers` — returns only fresh servers in the activated subscription's country allowance, after device-signature verification.
+- `POST /api/servers` — returns all fresh, approved feed entries compatible with the app's supported protocols after device-signature verification. Subscription tiers do not restrict server countries; country remains descriptive metadata for display/diagnostics only.
 
 The client signs this exact UTF-8 message using the non-exportable P-256 key already bound during activation:
 
@@ -61,7 +61,7 @@ Only HTTPS source URLs, supported protocol URI prefixes, known country codes, un
 
 The publisher requires `permissionConfirmed: true`; this is an operator attestation, not an automated legal verification. Do not publish a configuration unless the source owner has explicitly allowed this use and redistribution.
 
-The API rejects feeds older than 30 minutes and filters countries according to the active paid plan. It returns raw configuration links only to a currently activated, unexpired, non-revoked subscription bound to the signing device.
+The API rejects feeds older than 30 minutes. It does not filter feed entries by subscription country or tier; the `country` field is descriptive metadata only. It returns raw configuration links only to a currently activated, unexpired, non-revoked subscription bound to the signing device.
 
 ## v2go workflow
 
@@ -73,6 +73,6 @@ The Actions workflow runs the built-in source list maintained by upstream v2go (
 - Review source provenance and permission before preparing a manifest.
 - Publish an approved manifest through the admin endpoint.
 - Implement and test the Android VpnService + Xray-compatible core, including device signing and feed parsing.
-- Add server-side gateway/session controls and verify that each advertised country has an actual authorized gateway.
+- Add server-side gateway/session controls and verify that every published feed entry is an actual authorized gateway; country labels are descriptive and must not be interpreted as guaranteed availability.
 
 This API does not itself provide a VPN tunnel. A healthy proxy test is not proof of privacy or trustworthiness.

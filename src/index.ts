@@ -31,11 +31,6 @@ const COUNTRY_CATALOG: Array<{ code: CountryCode; name: string; flag: string }> 
   { code: "SG", name: "سنگاپور", flag: "🇸🇬" },
 ];
 
-function countriesForPlan(plan: Plan | "NEX_3G_FREE"): CountryCode[] {
-  if (plan === "NEX_3G_FREE") return ["FR", "NZ"];
-  if (plan === "NEX_4G_PREMIUM") return ["FR", "NZ", "US", "GB", "IT"];
-  return ["FR", "NZ", "US", "GB", "IT", "DE", "NL", "JP", "CA", "SG"];
-}
 type PublicJwk = JsonWebKey & { kty: "EC"; crv: "P-256"; x: string; y: string };
 
 const encoder = new TextEncoder();
@@ -222,7 +217,6 @@ async function activate(request: Request, env: Env): Promise<Response> {
     ok: true,
     message: "اشتراک با موفقیت فعال شد.",
     plan: fresh?.plan,
-    allowedCountries: fresh?.plan ? countriesForPlan(fresh.plan) : [],
     durationMonths: fresh?.duration_months,
     activatedAt: fresh?.activated_at,
     expiresAt: fresh?.expires_at,
@@ -475,16 +469,13 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
   if (now - meta.generated_at > 30 * 60 * 1000) {
     return error("فهرست سرورها قدیمی است؛ منتظر به‌روزرسانی بمانید.", 503);
   }
-  const allowed = new Set(countriesForPlan(sub.plan));
   const result = await env.DB.prepare(
     "SELECT id, country, protocol, config, source, permission_confirmed, checked_at, latency_ms FROM feed_servers WHERE permission_confirmed = 1 AND checked_at >= ? ORDER BY latency_ms ASC LIMIT 500"
   ).bind(now - 30 * 60 * 1000).all<{
     id: string; country: CountryCode; protocol: FeedServer["protocol"]; config: string;
     source: string; permission_confirmed: number; checked_at: number; latency_ms: number;
   }>();
-  const servers: FeedServer[] = (result.results || [])
-    .filter(x => allowed.has(x.country))
-    .map(x => ({
+  const servers: FeedServer[] = (result.results || []).map(x => ({
       id: x.id, country: x.country, protocol: x.protocol, config: x.config,
       source: x.source, permissionConfirmed: x.permission_confirmed === 1,
       checkedAt: x.checked_at, latencyMs: x.latency_ms
@@ -723,11 +714,6 @@ export default {
         return json({
           ok: true,
           countries: COUNTRY_CATALOG,
-          plans: {
-            NEX_3G_FREE: countriesForPlan("NEX_3G_FREE"),
-            NEX_4G_PREMIUM: countriesForPlan("NEX_4G_PREMIUM"),
-            NEX_5G_ULTIMATE: countriesForPlan("NEX_5G_ULTIMATE"),
-          },
         });
       }
       if (request.method === "GET" && url.pathname === "/admin/cloudflare") {
