@@ -49,9 +49,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f "nexvpn-dissssururu.zip"
+          test -f "nexvpn dissssururu.zip"
           mkdir -p "$RUNNER_TEMP/nexvpn-source"
-          unzip -q "nexvpn-2444444448888.zip" -d "$RUNNER_TEMP/nexvpn-source"
+          unzip -q "nexvpn dissssururu.zip" -d "$RUNNER_TEMP/nexvpn-source"
           PROJECT_FILE="$(find "$RUNNER_TEMP/nexvpn-source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           if [ -z "$PROJECT_FILE" ]; then
             echo "::error::The selected ZIP does not contain a Gradle settings.gradle/settings.gradle.kts file."
@@ -101,7 +101,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NEXVPN-APK-from-nexvpn-2444444448888
+          name: NEXVPN-APK-from-nexvpn-dissssururu
           path: ${{ runner.temp }}/nexvpn-apks/*.apk
           if-no-files-found: error
           retention-days: 7
