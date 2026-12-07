@@ -69,50 +69,7 @@ jobs:
           set -euo pipefail
           find "$PROJECT_DIR" -type f | sed "s#^$PROJECT_DIR/##" | sort > "$RUNNER_TEMP/nexvpn-source-manifest.txt"
           echo "Source files: $(wc -l < "$RUNNER_TEMP/nexvpn-source-manifest.txt")"
-          grep -E '(^|/)(.*\.kt|.*\.java|build\.gradle(\.kts)?|AndroidManifest\.xml)
-      - name: Prepare debug signing keystore
-        shell: bash
-        run: |
-          set -euo pipefail
-          KEYSTORE="$PROJECT_DIR/debug.keystore"
-          if [ ! -f "$KEYSTORE" ]; then
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE" \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US" \
-              -keyalg RSA -keysize 2048 -validity 10000
-          fi
-          test -s "$KEYSTORE"
-
-      - name: Build debug APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$PROJECT_DIR"
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon assembleDebug
-          else
-            gradle --no-daemon assembleDebug
-          fi
-          mkdir -p "$RUNNER_TEMP/nexvpn-apks"
-          find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/*/*.apk" -exec cp {} "$RUNNER_TEMP/nexvpn-apks/" \;
-          if ! find "$RUNNER_TEMP/nexvpn-apks" -type f -name "*.apk" -print -quit | grep -q .; then
-            echo "::error::Gradle completed but no APK was found."
-            exit 1
-          fi
-          ls -lh "$RUNNER_TEMP/nexvpn-apks"
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: NEXVPN-APK-from-nexvpn-dissssururu
-          path: ${{ runner.temp }}/nexvpn-apks/*.apk
-          if-no-files-found: error
-          retention-days: 7
- "$RUNNER_TEMP/nexvpn-source-manifest.txt" | head -100 || true
+          grep -E '(^|/)(.*\.kt|.*\.java|build\.gradle(\.kts)?|AndroidManifest\.xml)$' "$RUNNER_TEMP/nexvpn-source-manifest.txt" | head -100 || true
           sha256sum "nexvpn dissssururu.zip"
 
       - name: Upload source manifest
