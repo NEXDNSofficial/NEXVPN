@@ -1,6 +1,12 @@
 name: Worker TypeScript check
 
 on:
+  push:
+    paths:
+      - "src/**"
+      - "migrations/**"
+      - "wrangler.toml"
+      - ".github/workflows/worker-check.yml"
   pull_request:
     paths:
       - "src/**"
