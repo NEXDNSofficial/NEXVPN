@@ -15,6 +15,12 @@ export interface Env {
 }
 
 type Plan = "NEX_4G_PREMIUM" | "NEX_5G_ULTIMATE";
+
+function speedPolicyFor(plan: Plan) {
+  return plan === "NEX_5G_ULTIMATE"
+    ? { tier: plan, mode: "uncapped" as const, limitBps: null }
+    : { tier: plan, mode: "capped" as const, limitBps: 2 * 1024 * 1024 };
+}
 type Purpose = "activate" | "logout";
 
 function validCountryCode(value: unknown): value is string {
@@ -208,9 +214,7 @@ async function activate(request: Request, env: Env): Promise<Response> {
     plan: fresh?.plan,
     allowedCountries: [],
     countryRestrictions: false,
-    speedPolicy: fresh?.plan === "NEX_5G_ULTIMATE"
-      ? { tier: fresh.plan, mode: "uncapped" }
-      : { tier: fresh?.plan, mode: "backend-config-required", limitBps: null },
+    speedPolicy: fresh ? speedPolicyFor(fresh.plan) : null,
     durationMonths: fresh?.duration_months,
     activatedAt: fresh?.activated_at,
     expiresAt: fresh?.expires_at,
@@ -438,7 +442,7 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
   const sub = await env.DB.prepare(
     "SELECT plan, expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
   ).bind(codeHash).first<{
-    plan: Plan; expires_at: number | null; device_public_key_hash: string | null;
+    plan: Plan; plan: Plan; expires_at: number | null; device_public_key_hash: string | null;
     device_public_key_jwk: string | null; revoked_at: number | null;
   }>();
   if (!sub || sub.revoked_at !== null || !sub.expires_at || sub.expires_at <= now ||
@@ -492,7 +496,7 @@ async function getAuthorizedConfigs(request: Request, env: Env): Promise<Respons
 
   const codeHash = await sha256(code);
   const sub = await env.DB.prepare(
-    "SELECT expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
+    "SELECT plan, expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
   ).bind(codeHash).first<{
     expires_at: number | null; device_public_key_hash: string | null;
     device_public_key_jwk: string | null; revoked_at: number | null;
@@ -516,10 +520,10 @@ async function getAuthorizedConfigs(request: Request, env: Env): Promise<Respons
 
   if (!env.CODE_ENCRYPTION_KEY) return error("سرویس رمزگشایی کانفیگ آماده نیست.", 503);
   const rows = await env.DB.prepare(
-    "SELECT id, account_slot, label, config, created_at FROM managed_json_configs WHERE enabled = 1 ORDER BY account_slot, created_at DESC LIMIT 20"
-  ).all<{id:string;account_slot:number;label:string;config:string;created_at:number}>();
+    "SELECT id, account_slot, label, minimum_plan, config, created_at FROM managed_json_configs WHERE enabled = 1 AND (minimum_plan = 'NEX_4G_PREMIUM' OR minimum_plan = ?) ORDER BY account_slot, created_at DESC LIMIT 20"
+  ).bind(sub.plan).all<{id:string;account_slot:number;label:string;minimum_plan:Plan;config:string;created_at:number}>();
 
-  const items: Array<{id:string;accountSlot:number;label:string;createdAt:number;config:unknown}> = [];
+  const items: Array<{id:string;accountSlot:number;label:string;minimumPlan:Plan;createdAt:number;config:unknown}> = [];
   let totalBytes = 0;
   for (const row of rows.results || []) {
     const clear = await decryptCode(row.config, env.CODE_ENCRYPTION_KEY);
@@ -531,11 +535,11 @@ async function getAuthorizedConfigs(request: Request, env: Env): Promise<Respons
     catch { return error("ساختار یکی از کانفیگ‌های ذخیره‌شده معتبر نیست.", 503); }
     items.push({
       id: row.id, accountSlot: row.account_slot, label: row.label,
-      createdAt: row.created_at, config
+      minimumPlan: row.minimum_plan, createdAt: row.created_at, config
     });
   }
 
-  return new Response(JSON.stringify({ok:true, count:items.length, items}), {
+  return new Response(JSON.stringify({ok:true, plan:sub.plan, speedPolicy:speedPolicyFor(sub.plan), count:items.length, items}), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       ...corsHeaders,
