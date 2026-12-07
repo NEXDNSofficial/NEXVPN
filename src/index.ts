@@ -440,9 +440,9 @@ async function getAuthorizedServers(request: Request, env: Env): Promise<Respons
   if (Math.abs(now - body.timestamp) > 60 * 1000) return error("زمان درخواست معتبر نیست؛ ساعت دستگاه را بررسی کنید.", 401);
   const codeHash = await sha256(code);
   const sub = await env.DB.prepare(
-    "SELECT plan, expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
+    "SELECT expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
   ).bind(codeHash).first<{
-    plan: Plan; plan: Plan; expires_at: number | null; device_public_key_hash: string | null;
+    expires_at: number | null; device_public_key_hash: string | null;
     device_public_key_jwk: string | null; revoked_at: number | null;
   }>();
   if (!sub || sub.revoked_at !== null || !sub.expires_at || sub.expires_at <= now ||
@@ -498,7 +498,7 @@ async function getAuthorizedConfigs(request: Request, env: Env): Promise<Respons
   const sub = await env.DB.prepare(
     "SELECT plan, expires_at, device_public_key_hash, device_public_key_jwk, revoked_at FROM subscriptions WHERE code_hash = ?"
   ).bind(codeHash).first<{
-    expires_at: number | null; device_public_key_hash: string | null;
+    plan: Plan; expires_at: number | null; device_public_key_hash: string | null;
     device_public_key_jwk: string | null; revoked_at: number | null;
   }>();
   if (!sub || sub.revoked_at !== null || !sub.expires_at || sub.expires_at <= now ||
